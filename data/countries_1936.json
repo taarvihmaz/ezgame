@@ -1,0 +1,40 @@
+{
+  "_comment": "Страны на 1 января 1936. Цвет RGB, правитель, стартовые дивизии (оценка), агрессивность ИИ (0..1). Числа приблизительные, их можно править без кода.",
+  "countries": [
+    { "code": "GER", "name": "Германия",        "color": [96, 96, 104],   "leader": "Адольф Гитлер",            "divisions": 30, "armor": 2, "aggression": 0.35 },
+    { "code": "SOV", "name": "СССР",            "color": [168, 52, 48],   "leader": "Иосиф Сталин",             "divisions": 90, "armor": 4, "aggression": 0.18 },
+    { "code": "FRA", "name": "Франция",         "color": [64, 96, 192],   "leader": "Пьер Лаваль",              "divisions": 50, "armor": 2, "aggression": 0.0 },
+    { "code": "GBR", "name": "Великобритания",  "color": [196, 92, 112],  "leader": "Стэнли Болдуин",           "divisions": 20, "armor": 1, "aggression": 0.0 },
+    { "code": "ITA", "name": "Италия",          "color": [72, 150, 84],   "leader": "Бенито Муссолини",         "divisions": 40, "armor": 1, "aggression": 0.25 },
+    { "code": "POL", "name": "Польша",          "color": [214, 120, 150], "leader": "Игнаций Мосцицкий",        "divisions": 30, "armor": 0, "aggression": 0.03 },
+    { "code": "CZE", "name": "Чехословакия",    "color": [96, 172, 196],  "leader": "Эдвард Бенеш",             "divisions": 20, "armor": 1, "aggression": 0.0 },
+    { "code": "AUT", "name": "Австрия",         "color": [220, 220, 210], "leader": "Курт Шушниг",              "divisions": 7,  "armor": 0, "aggression": 0.0 },
+    { "code": "SWI", "name": "Швейцария",       "color": [200, 64, 64],   "leader": "Альберт Мейер",            "divisions": 9,  "armor": 0, "aggression": 0.0 },
+    { "code": "DEN", "name": "Дания",           "color": [190, 120, 90],  "leader": "Торвальд Стаунинг",        "divisions": 2,  "armor": 0, "aggression": 0.0 },
+    { "code": "NED", "name": "Нидерланды",      "color": [232, 140, 48],  "leader": "Хендрикус Колейн",         "divisions": 8,  "armor": 0, "aggression": 0.0 },
+    { "code": "BEL", "name": "Бельгия",         "color": [212, 190, 70],  "leader": "Поль ван Зеланд",          "divisions": 12, "armor": 0, "aggression": 0.0 },
+    { "code": "LUX", "name": "Люксембург",      "color": [130, 190, 220], "leader": "Жозеф Беш",                "divisions": 0,  "armor": 0, "aggression": 0.0 },
+    { "code": "IRL", "name": "Ирландия",        "color": [80, 176, 96],   "leader": "Имон де Валера",           "divisions": 2,  "armor": 0, "aggression": 0.0 },
+    { "code": "ESP", "name": "Испания",         "color": [220, 180, 40],  "leader": "Нисето Алькала-Самора",    "divisions": 16, "armor": 0, "aggression": 0.02 },
+    { "code": "POR", "name": "Португалия",      "color": [40, 120, 80],   "leader": "Антониу Салазар",          "divisions": 6,  "armor": 0, "aggression": 0.0 },
+    { "code": "NOR", "name": "Норвегия",        "color": [150, 80, 70],   "leader": "Юхан Нюгорсволь",          "divisions": 4,  "armor": 0, "aggression": 0.0 },
+    { "code": "SWE", "name": "Швеция",          "color": [70, 120, 200],  "leader": "Пер Альбин Ханссон",       "divisions": 8,  "armor": 0, "aggression": 0.0 },
+    { "code": "FIN", "name": "Финляндия",       "color": [232, 232, 240], "leader": "Пер Эвинд Свинхувуд",      "divisions": 9,  "armor": 0, "aggression": 0.0 },
+    { "code": "EST", "name": "Эстония",         "color": [90, 130, 170],  "leader": "Константин Пятс",          "divisions": 3,  "armor": 0, "aggression": 0.0 },
+    { "code": "LAT", "name": "Латвия",          "color": [150, 60, 80],   "leader": "Карлис Улманис",           "divisions": 4,  "armor": 0, "aggression": 0.0 },
+    { "code": "LIT", "name": "Литва",           "color": [200, 200, 90],  "leader": "Антанас Сметона",          "divisions": 3,  "armor": 0, "aggression": 0.0 },
+    { "code": "ROM", "name": "Румыния",         "color": [200, 176, 60],  "leader": "Кароль II",                "divisions": 20, "armor": 0, "aggression": 0.02 },
+    { "code": "HUN", "name": "Венгрия",         "color": [196, 130, 80],  "leader": "Миклош Хорти",             "divisions": 7,  "armor": 0, "aggression": 0.08 },
+    { "code": "YUG", "name": "Югославия",       "color": [110, 90, 160],  "leader": "принц-регент Павел",       "divisions": 16, "armor": 0, "aggression": 0.02 },
+    { "code": "ALB", "name": "Албания",         "color": [150, 40, 40],   "leader": "Ахмет Зогу",               "divisions": 2,  "armor": 0, "aggression": 0.0 },
+    { "code": "GRE", "name": "Греция",          "color": [100, 170, 230], "leader": "Георг II",                 "divisions": 12, "armor": 0, "aggression": 0.02 },
+    { "code": "BUL", "name": "Болгария",        "color": [120, 160, 90],  "leader": "Борис III",                "divisions": 8,  "armor": 0, "aggression": 0.06 },
+    { "code": "TUR", "name": "Турция",          "color": [180, 120, 70],  "leader": "Мустафа Кемаль Ататюрк",   "divisions": 20, "armor": 0, "aggression": 0.03 },
+    { "code": "EGY", "name": "Египет",          "color": [210, 196, 140], "leader": "Фуад I",                   "divisions": 2,  "armor": 0, "aggression": 0.0 }
+  ],
+  "forts": {
+    "_comment": "Укрепления, уже построенные к 1936 году: провинция -> уровень (1..5).",
+    "Лотарингия": 4, "Нор": 1, "Альпы": 2, "Льеж": 2, "Карелия": 2,
+    "Судеты": 1, "Моравия": 1, "Минск": 1, "Киев": 1, "Ленинград": 1, "Пьемонт": 1
+  }
+}

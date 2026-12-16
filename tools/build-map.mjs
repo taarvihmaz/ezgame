@@ -1,7 +1,7 @@
 // Генератор пиксельной карты Европы 1936 года.
 // Берёт контуры современных стран из пакета world-atlas, переносит их на сетку клеток,
 // правит границы под 1936 год и делит страны на провинции по опорным точкам (seeds.mjs).
-// Запуск:  npm run map   (результат: src/data/map.json — он уже лежит в репозитории)
+// Запуск:  npm run map   (результат: data/map.json — он уже лежит в репозитории)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -203,7 +203,7 @@ const out = {
   links,
   rle,
 };
-const dest = path.resolve('src/data/map.json');
+const dest = path.resolve('data/map.json');
 fs.mkdirSync(path.dirname(dest), { recursive: true });
 fs.writeFileSync(dest, JSON.stringify(out));
 console.log(`Карта ${COLS}x${ROWS}, провинций: ${provinces.length}, файл: ${dest} (${(fs.statSync(dest).size / 1024).toFixed(0)} КБ)`);

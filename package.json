@@ -1,20 +1,14 @@
 {
-  "name": "ezgame",
+  "name": "ezgame-map-tools",
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "Только генератор карты. Сама игра на Rust, см. README.md.",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
     "map": "node tools/build-map.mjs"
   },
   "devDependencies": {
     "topojson-client": "^3.1.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
-    "vitest": "^5.1.2",
     "world-atlas": "^2.0.2"
   }
 }
