@@ -1,0 +1,33 @@
+{
+  "country": "FRA",
+  "division": "Департаменты Франции (метрополия) на 1 января 1936, целиком сгруппированы по историческим провинциям",
+  "sources": ["https://en.wikipedia.org/wiki/List_of_French_departments_by_population"],
+  "areas": [
+    {"name":"Париж","unit":"Департаменты Сена, Сена и Уаза, Сена и Марна","seed":[2.35,48.85],"capital":true,"include":["nuts:FR1"]},
+    {"name":"Фландрия и Артуа","unit":"Департаменты Нор, Па-де-Кале","seed":[3.06,50.63],"capital":false,"include":["nuts:FRE11","nuts:FRE12"]},
+    {"name":"Пикардия","unit":"Департаменты Сомма, Уаза, Эна","seed":[2.3,49.89],"capital":false,"include":["nuts:FRE21","nuts:FRE22","nuts:FRE23"]},
+    {"name":"Нормандия","unit":"Департаменты Нижняя Сена, Эр, Кальвадос, Манш, Орн","seed":[1.09,49.44],"capital":false,"include":["nuts:FRD11","nuts:FRD12","nuts:FRD13","nuts:FRD21","nuts:FRD22"]},
+    {"name":"Бретань","unit":"Департаменты Финистер, Кот-дю-Нор, Морбиан, Иль и Вилен, Нижняя Луара","seed":[-1.68,48.11],"capital":false,"include":["nuts:FRH01","nuts:FRH02","nuts:FRH03","nuts:FRH04","nuts:FRG01"],"polys":[[[-3.1,47.65],[-2.85,47.65],[-2.85,47.5],[-3.1,47.5]],[[-2.6,47.33],[-2.4,47.33],[-2.4,47.2],[-2.6,47.2]]]},
+    {"name":"Анжу и Турень","unit":"Департаменты Мен и Луара, Майен, Сарта, Эндр и Луара (Анжу, Мен, Турень)","seed":[-0.55,47.47],"capital":false,"include":["nuts:FRG02","nuts:FRG03","nuts:FRG04","nuts:FRB04"]},
+    {"name":"Орлеан и Берри","unit":"Департаменты Луаре, Луар и Шер, Эр и Луар, Шер, Эндр","seed":[1.9,47.9],"capital":false,"include":["nuts:FRB06","nuts:FRB05","nuts:FRB02","nuts:FRB01","nuts:FRB03"]},
+    {"name":"Пуату и Шаранта","unit":"Департаменты Вьенна, Дё-Севр, Вандея, Шаранта, Нижняя Шаранта","seed":[0.34,46.58],"capital":false,"include":["nuts:FRI34","nuts:FRI33","nuts:FRG05","nuts:FRI31","nuts:FRI32"],"polys":[[[-2.4,47.06],[-2.16,47.06],[-2.16,46.85],[-2.4,46.85]]]},
+    {"name":"Лимузен","unit":"Департаменты Верхняя Вьенна, Крёз, Коррез","seed":[1.26,45.83],"capital":false,"include":["nuts:FRI23","nuts:FRI22","nuts:FRI21"]},
+    {"name":"Овернь","unit":"Департаменты Пюи-де-Дом, Канталь, Верхняя Луара, Алье (Овернь и Бурбонне)","seed":[3.08,45.78],"capital":false,"include":["nuts:FRK14","nuts:FRK12","nuts:FRK13","nuts:FRK11"]},
+    {"name":"Гиень","unit":"Департаменты Жиронда, Дордонь, Ло и Гаронна","seed":[-0.57,44.84],"capital":false,"include":["nuts:FRI12","nuts:FRI11","nuts:FRI14"]},
+    {"name":"Гасконь и Беарн","unit":"Департаменты Ланды, Жер, Верхние Пиренеи, Нижние Пиренеи","seed":[-0.37,43.3],"capital":false,"include":["nuts:FRI13","nuts:FRJ24","nuts:FRJ26","nuts:FRI15"]},
+    {"name":"Тулуза","unit":"Департаменты Верхняя Гаронна, Тарн, Тарн и Гаронна, Арьеж, Ло, Аверон","seed":[1.44,43.6],"capital":false,"include":["nuts:FRJ23","nuts:FRJ27","nuts:FRJ28","nuts:FRJ21","nuts:FRJ25","nuts:FRJ22"]},
+    {"name":"Лангедок","unit":"Департаменты Эро, Гар, Од, Лозер, Восточные Пиренеи (Нижний Лангедок и Руссильон)","seed":[3.88,43.61],"capital":false,"include":["nuts:FRJ13","nuts:FRJ12","nuts:FRJ11","nuts:FRJ14","nuts:FRJ15"]},
+    {"name":"Прованс","unit":"Департаменты Буш-дю-Рон, Вар, Воклюз, Нижние Альпы, Приморские Альпы","seed":[5.4,43.35],"capital":false,"include":["nuts:FRL04","nuts:FRL05","nuts:FRL06","nuts:FRL01","nuts:FRL03"]},
+    {"name":"Дофине и Савойя","unit":"Департаменты Изер, Дром, Верхние Альпы, Савойя, Верхняя Савойя","seed":[5.73,45.19],"capital":false,"include":["nuts:FRK24","nuts:FRK23","nuts:FRL02","nuts:FRK27","nuts:FRK28"]},
+    {"name":"Лион","unit":"Департаменты Рона, Луара, Эн, Ардеш","seed":[4.83,45.76],"capital":false,"include":["nuts:FRK26","nuts:FRK25","nuts:FRK21","nuts:FRK22"]},
+    {"name":"Бургундия","unit":"Департаменты Кот-д’Ор, Сона и Луара, Йонна, Ньевр","seed":[5.04,47.32],"capital":false,"include":["nuts:FRC11","nuts:FRC13","nuts:FRC14","nuts:FRC12"]},
+    {"name":"Франш-Конте","unit":"Департаменты Ду, Юра, Верхняя Сона","seed":[6.02,47.24],"capital":false,"include":["nuts:FRC21","nuts:FRC22","nuts:FRC23"]},
+    {"name":"Шампань","unit":"Департаменты Марна, Об, Верхняя Марна, Арденны","seed":[4.03,49.25],"capital":false,"include":["nuts:FRF23","nuts:FRF22","nuts:FRF24","nuts:FRF21"]},
+    {"name":"Лотарингия","unit":"Департаменты Мозель, Мёрт и Мозель, Мёз, Вогезы","seed":[6.18,48.69],"capital":false,"include":["nuts:FRF33","nuts:FRF31","nuts:FRF32","nuts:FRF34"]},
+    {"name":"Эльзас","unit":"Департаменты Нижний Рейн, Верхний Рейн и Территория Бельфор","seed":[7.7,48.57],"capital":false,"include":["nuts:FRF11","nuts:FRF12","nuts:FRC24"]},
+    {"name":"Корсика","unit":"Департамент Корсика","seed":[9.1,42.2],"capital":false,"include":["nuts:FRM0"]}
+  ],
+  "fixes": [
+    {"_note":"Коммуны восточнее Лиона (Сен-Прист, Мезьё, Сен-Симфорьен-д’Озон) до 1967 года были в Изере","to":"Дофине и Савойя","from":["Лион"],"poly":[[4.94,45.795],[5.2,45.795],[5.2,45.56],[4.8,45.57],[4.845,45.66],[4.9,45.68],[4.92,45.72]]}
+  ]
+}

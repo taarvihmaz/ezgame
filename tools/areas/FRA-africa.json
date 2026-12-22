@@ -1,0 +1,34 @@
+{
+  "country": "FRA",
+  "division": "Алжир: три департамента и Южные территории (декрет 1905 года). Марокко: регионы протектората 1935-1936 годов. Тунис: группы гражданских контролей и военные территории",
+  "sources": ["Контуры: tools/data/admin1.json, современные вилайи и провинции, сгруппированы","Правки fixes и состав единиц 1936 года: по памяти, приблизительно, источники в сети не открылись, не сверено","Алжир: четыре территории 1905 года и население трёх департаментов и Юга в 1936 году сверены: https://statoids.com/udz.html"],
+  "areas": [
+    {"name":"Алжир","unit":"Департамент Алжир","seed":[3,36.5],"capital":false,"include":["region:Algeria/Alger","region:Algeria/Tipaza","region:Algeria/Blida","region:Algeria/Boumerdès","region:Algeria/Tizi Ouzou","region:Algeria/Bouira","region:Algeria/Médéa","region:Algeria/Aïn Defla","region:Algeria/Chlef","region:Algeria/Tissemsilt"]},
+    {"name":"Оран","unit":"Департамент Оран","seed":[-0.6,35.55],"capital":false,"include":["region:Algeria/Oran","region:Algeria/Aïn Témouchent","region:Algeria/Tlemcen","region:Algeria/Sidi Bel Abbès","region:Algeria/Mascara","region:Algeria/Mostaganem","region:Algeria/Relizane","region:Algeria/Saïda","region:Algeria/Tiaret"]},
+    {"name":"Константина","unit":"Департамент Константина","seed":[6.6,36.3],"capital":false,"include":["region:Algeria/Constantine","region:Algeria/Annaba","region:Algeria/El Tarf","region:Algeria/Skikda","region:Algeria/Jijel","region:Algeria/Béjaïa","region:Algeria/Sétif","region:Algeria/Bordj Bou Arréridj","region:Algeria/Mila","region:Algeria/Oum el Bouaghi","region:Algeria/Guelma","region:Algeria/Souk Ahras","region:Algeria/Tébessa","region:Algeria/Khenchela","region:Algeria/Batna","region:Algeria/M'Sila"]},
+    {"name":"Айн-Сефра","unit":"Южные территории: территория Айн-Сефра (с Коломб-Бешаром, Мешерией, Жеривилем)","seed":[-0.6,32.75],"capital":false,"include":["region:Algeria/Naâma","region:Algeria/El Bayadh","region:Algeria/Béchar","region:Algeria/Adrar"]},
+    {"name":"Гардая","unit":"Южные территории: территория Гардая (с Джельфой и Лагуатом)","seed":[3.67,32.5],"capital":false,"include":["region:Algeria/Djelfa","region:Algeria/Laghouat","region:Algeria/Ghardaïa"]},
+    {"name":"Туггурт и Оазисы","unit":"Южные территории: территории Туггурт (с Бискрой и Эль-Уэдом) и Оазисы (Уаргла)","seed":[6.05,33.1],"capital":false,"include":["region:Algeria/Biskra","region:Algeria/El Oued","region:Algeria/Ouargla"]},
+    {"name":"Касабланка","unit":"Гражданский регион Касабланка с Мазаганом и территория Тадла","seed":[-7.45,33.4],"capital":false,"include":["region:Morocco/Grand Casablanca","region:Morocco/Chaouia - Ouardigha","region:Morocco/Tadla - Azilal"]},
+    {"name":"Рабат","unit":"Гражданский регион Рабат с Пор-Лиоте и Уэззаном","seed":[-6.6,33.95],"capital":false,"include":["region:Morocco/Rabat - Salé - Zemmour - Zaer","region:Morocco/Gharb - Chrarda - Béni Hssen","region:Morocco/Tanger - Tétouan"]},
+    {"name":"Фес","unit":"Регион Фес с территорией Таза","seed":[-4.95,34],"capital":false,"include":["region:Morocco/Fès - Boulemane","region:Morocco/Taza - Al Hoceima - Taounate"]},
+    {"name":"Мекнес","unit":"Регион Мекнес с Атласом (Хенифра, Мидельт) и Тафилальтом","seed":[-5.45,33.75],"capital":false,"include":["region:Morocco/Meknès - Tafilalet"]},
+    {"name":"Марракеш","unit":"Регион Марракеш с Сафи, Могадором, Агадиром и Уарзазатом","seed":[-7.9,31.6],"capital":false,"include":["region:Morocco/Marrakech - Tensift - Al Haouz","region:Morocco/Doukkala - Abda","region:Morocco/Souss - Massa - Draâ","region:Morocco/Guelmim - Es-Semara"]},
+    {"name":"Уджда","unit":"Гражданский регион Уджда с Фигигом","seed":[-2,34.6],"capital":false,"include":["region:Morocco/Oriental"]},
+    {"name":"Тунис","unit":"Северные гражданские контроли (регионы Тунис, Бизерта, Ле-Кеф с Талой)","seed":[9.95,36.65],"capital":false,"include":["region:Tunisia/Tunis","region:Tunisia/Ben Arous (Tunis Sud)","region:Tunisia/Manubah","region:Tunisia/Nabeul","region:Tunisia/Zaghouan","region:Tunisia/Bizerte","region:Tunisia/Béja","region:Tunisia/Jendouba","region:Tunisia/Le Kef","region:Tunisia/Siliana","region:Tunisia/Kassérine"]},
+    {"name":"Тунисский Сахель","unit":"Гражданские контроли Сус, Кайруан, Сфакс","seed":[10.4,35.55],"capital":false,"include":["region:Tunisia/Sousse","region:Tunisia/Monastir","region:Tunisia/Mahdia","region:Tunisia/Kairouan","region:Tunisia/Sfax","region:Tunisia/Sidi Bou Zid"]},
+    {"name":"Тунисский Юг","unit":"Гражданские контроли Гафса, Таузар, Габес и военные территории (Кебили, Меденин, Татауин)","seed":[9.9,33.7],"capital":false,"include":["region:Tunisia/Gafsa","region:Tunisia/Tozeur","region:Tunisia/Gabès","region:Tunisia/Kebili","region:Tunisia/Médenine","region:Tunisia/Tataouine"]}
+  ],
+  "fixes": [
+    {"to":"Оран","from":["Гардая"],"poly":[[1.2,34.8],[2.35,34.62],[2.62,34.35],[2.5,34.02],[2.2,33.86],[1.75,33.68],[1.2,33.55]]},
+    {"to":"Алжир","from":["Оран"],"poly":[[2.02,35.62],[2.7,35.75],[2.7,34.85],[2.25,34.85],[2.02,35.1]]},
+    {"to":"Алжир","from":["Гардая"],"poly":[[2.2,35.9],[3.9,35.9],[3.75,35.42],[3.3,35.28],[2.8,35.25],[2.2,35.2]]},
+    {"to":"Алжир","from":["Константина"],"poly":[[3.3,36.05],[4.02,36.05],[4.2,35.72],[4.3,35.45],[4.75,35.32],[4.9,35],[4.9,34.2],[3.3,34.2]]},
+    {"to":"Константина","from":["Туггурт и Оазисы"],"poly":[[5.4,35.4],[6.6,35.4],[6.6,34.98],[6.1,35],[5.75,35.02],[5.4,35.12]]},
+    {"to":"Касабланка","from":["Марракеш"],"poly":[[-9,33.6],[-7.6,33.6],[-7.75,32.3],[-8.3,32.4],[-8.75,32.55],[-9.05,32.75],[-9.4,32.8]]},
+    {"to":"Марракеш","from":["Касабланка"],"poly":[[-7.35,32.35],[-6.75,32.2],[-6.35,32.2],[-5.9,32.3],[-5.4,32.25],[-5.4,31.2],[-7.35,31.2]]},
+    {"to":"Фес","from":["Уджда"],"poly":[[-3.75,34.9],[-3,34.9],[-3,34.68],[-3.3,34.55],[-3.75,34.55]]},
+    {"to":"Уджда","from":["Айн-Сефра"],"poly":[[-1.4,32.2],[-1.13,32.2],[-1.13,32.06],[-1.4,32.06]]},
+    {"to":"Мекнес","from":["Уджда"],"poly":[[-4.1,32.95],[-3.45,32.85],[-3.15,32.6],[-3.05,32.3],[-3.05,31.9],[-4.1,31.9]]}
+  ]
+}

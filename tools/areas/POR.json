@@ -1,0 +1,12 @@
+{
+  "country": "POR",
+  "division": "Округа (дистриты) Португалии на 1 января 1936 года, с округом Сетубал (1926); провинции введены кодексом от 31 декабря 1936 года, поэтому не взяты",
+  "sources": ["Контуры: tools/data/admin1.json, округа","Население: по памяти (перепись 1930 года), источники в сети не открылись, не сверено"],
+  "areas": [
+    {"name":"Лиссабон","unit":"Округа Лиссабон, Сетубал, Сантарен, Лейрия","seed":[-9.1,38.8],"capital":true,"include":["region:Portugal/Lisboa","region:Portugal/Setúbal","region:Portugal/Santarém","region:Portugal/Leiria"]},
+    {"name":"Порту","unit":"Округа Порту, Брага, Виана-ду-Каштелу, Авейру","seed":[-8.4,41.2],"capital":false,"include":["region:Portugal/Porto","region:Portugal/Braga","region:Portugal/Viana do Castelo","region:Portugal/Aveiro"]},
+    {"name":"Трас-уж-Монтиш","unit":"Округа Вила-Реал и Браганса","seed":[-7.2,41.55],"capital":false,"include":["region:Portugal/Vila Real","region:Portugal/Bragança"]},
+    {"name":"Бейра","unit":"Округа Коимбра, Визеу, Гуарда, Каштелу-Бранку","seed":[-7.9,40.5],"capital":false,"include":["region:Portugal/Coimbra","region:Portugal/Viseu","region:Portugal/Guarda","region:Portugal/Castelo Branco"]},
+    {"name":"Алентежу","unit":"Округа Эвора, Бежа, Порталегре, Фару (Алгарви)","seed":[-7.9,38.4],"capital":false,"include":["region:Portugal/Évora","region:Portugal/Beja","region:Portugal/Portalegre","region:Portugal/Faro"]}
+  ]
+}

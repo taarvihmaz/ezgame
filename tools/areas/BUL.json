@@ -1,0 +1,18 @@
+{
+  "country": "BUL",
+  "division": "Семь областей Болгарии по реформе 1934 года, границы на 1 января 1936",
+  "sources": ["https://en.wikipedia.org/wiki/Provinces_of_Bulgaria","https://statoids.com/ubg.html"],
+  "areas": [
+    {"name":"Софийская область","unit":"Софийская область","seed":[23.32,42.7],"capital":true,"include":["nuts:BG411","nuts:BG412","nuts:BG413","nuts:BG414","nuts:BG415"]},
+    {"name":"Врачанская область","unit":"Врачанская область","seed":[23.55,43.2],"capital":false,"include":["nuts:BG311","nuts:BG312","nuts:BG313"]},
+    {"name":"Плевенская область","unit":"Плевенская область","seed":[24.62,43.41],"capital":false,"include":["nuts:BG314","nuts:BG315","nuts:BG321","nuts:BG322"]},
+    {"name":"Шуменская область","unit":"Шуменская область","seed":[26.93,43.27],"capital":false,"include":["nuts:BG323","nuts:BG324","nuts:BG331","nuts:BG333","nuts:BG334"]},
+    {"name":"Бургасская область","unit":"Бургасская область","seed":[27.4,42.5],"capital":false,"include":["nuts:BG341","nuts:BG342","nuts:BG343"]},
+    {"name":"Старозагорская область","unit":"Старозагорская область","seed":[25.63,42.43],"capital":false,"include":["nuts:BG344","nuts:BG422","nuts:BG425"]},
+    {"name":"Пловдивская область","unit":"Пловдивская область","seed":[24.75,42.14],"capital":false,"include":["nuts:BG421","nuts:BG423","nuts:BG424"]}
+  ],
+  "fixes": [
+    {"note":"Околия Нова-Загора","to":"Старозагорская область","from":["Бургасская область"],"poly":[[25.8,42.66],[26.1,42.66],[26.18,42.5],[26.2,42.35],[25.8,42.3]]},
+    {"note":"Околия Тополовград","to":"Бургасская область","from":["Старозагорская область"],"poly":[[26.12,42.25],[26.15,42.05],[26.22,41.95],[26.5,41.88],[26.7,42],[26.6,42.25]]}
+  ]
+}

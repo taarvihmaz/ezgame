@@ -1,2 +1,4 @@
 node_modules
-dist
+/target
+# картинки от npm run map:preview
+/*.png

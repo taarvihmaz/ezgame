@@ -1,0 +1,11 @@
+{
+  "country": "SWI",
+  "division": "Группы целых кантонов, границы кантонов на 1 января 1936",
+  "sources": ["tools/data/nuts3.json (современные границы кантонов)"],
+  "areas": [
+    {"name":"Берн","unit":"Кантоны Берн (вместе с Юрой, отдельный кантон с 1979), Золотурн, Базель-Штадт и Базель-Ланд","seed":[7.45,46.95],"capital":true,"include":["nuts:CH021","nuts:CH025","nuts:CH023","region:Switzerland/Basel-Stadt","nuts:CH032"]},
+    {"name":"Цюрих","unit":"Кантоны Цюрих, Ааргау, Шаффхаузен, Тургау, Санкт-Галлен, оба Аппенцелля, Гларус, Цуг, Люцерн, Ури, Швиц, Обвальден и Нидвальден","seed":[8.54,47.38],"capital":false,"include":["nuts:CH04","nuts:CH06","nuts:CH033","nuts:CH051","nuts:CH052","nuts:CH053","nuts:CH054","nuts:CH055","nuts:CH057"]},
+    {"name":"Романдия","unit":"Кантоны Женева, Во, Невшатель, Фрибур и Вале","seed":[6.63,46.53],"capital":false,"include":["nuts:CH01","nuts:CH022","nuts:CH024"]},
+    {"name":"Граубюнден","unit":"Кантоны Граубюнден и Тичино, княжество Лихтенштейн","seed":[9.53,46.8],"capital":false,"include":["nuts:CH056","nuts:CH07","nuts:LI"]}
+  ]
+}

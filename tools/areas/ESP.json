@@ -1,0 +1,22 @@
+{
+  "country": "ESP",
+  "division": "Провинции Испании (деление Хавьера де Бургоса 1833 года) по историческим регионам; северная зона протектората в Марокко с Танжером",
+  "sources": ["Контуры: tools/data/admin1.json, границы провинций с 1833 года почти не менялись","Состав регионов и население: по памяти (перепись 1930 года), источники в сети не открылись, не сверено"],
+  "areas": [
+    {"name":"Новая Кастилия","unit":"Провинции Мадрид, Толедо, Сьюдад-Реаль, Куэнка, Гвадалахара","seed":[-3.7,40.4],"capital":true,"include":["region:Spain/Madrid","region:Spain/Toledo","region:Spain/Ciudad Real","region:Spain/Cuenca","region:Spain/Guadalajara"]},
+    {"name":"Старая Кастилия","unit":"Провинции Сантандер, Бургос, Логроньо, Сория, Сеговия, Авила, Вальядолид, Паленсия","seed":[-3.7,42.3],"capital":false,"include":["region:Spain/Cantabria","region:Spain/Burgos","region:Spain/La Rioja","region:Spain/Soria","region:Spain/Segovia","region:Spain/Ávila","region:Spain/Valladolid","region:Spain/Palencia"]},
+    {"name":"Леон","unit":"Провинции Леон, Самора, Саламанка","seed":[-5.6,42.55],"capital":false,"include":["region:Spain/León","region:Spain/Zamora","region:Spain/Salamanca"]},
+    {"name":"Галисия","unit":"Провинции Ла-Корунья, Луго, Оренсе, Понтеведра","seed":[-8,42.7],"capital":false,"include":["region:Spain/La Coruña","region:Spain/Lugo","region:Spain/Orense","region:Spain/Pontevedra"]},
+    {"name":"Астурия","unit":"Провинция Овьедо","seed":[-5.85,43.3],"capital":false,"include":["region:Spain/Asturias"]},
+    {"name":"Страна Басков","unit":"Провинции Бискайя, Гипускоа, Алава и Наварра","seed":[-2.67,42.85],"capital":false,"include":["region:Spain/Bizkaia","region:Spain/Gipuzkoa","region:Spain/Álava","region:Spain/Navarra"]},
+    {"name":"Арагон","unit":"Провинции Сарагоса, Уэска, Теруэль","seed":[-0.9,41.65],"capital":false,"include":["region:Spain/Zaragoza","region:Spain/Huesca","region:Spain/Teruel"]},
+    {"name":"Каталония","unit":"Провинции Барселона, Херона, Лерида, Таррагона","seed":[2,41.6],"capital":false,"include":["region:Spain/Barcelona","region:Spain/Gerona","region:Spain/Lérida","region:Spain/Tarragona"]},
+    {"name":"Валенсия","unit":"Провинции Валенсия, Кастельон, Аликанте","seed":[-0.5,39.5],"capital":false,"include":["region:Spain/Valencia","region:Spain/Castellón","region:Spain/Alicante"]},
+    {"name":"Мурсия","unit":"Провинции Мурсия и Альбасете","seed":[-1.15,38],"capital":false,"include":["region:Spain/Murcia","region:Spain/Albacete"]},
+    {"name":"Западная Андалусия","unit":"Провинции Севилья, Кадис, Уэльва, Кордова","seed":[-5.95,37.4],"capital":false,"include":["region:Spain/Sevilla","region:Spain/Cádiz","region:Spain/Huelva","region:Spain/Córdoba"]},
+    {"name":"Восточная Андалусия","unit":"Провинции Гранада, Малага, Альмерия, Хаэн","seed":[-3.6,37.2],"capital":false,"include":["region:Spain/Granada","region:Spain/Málaga","region:Spain/Almería","region:Spain/Jaén"]},
+    {"name":"Эстремадура","unit":"Провинции Бадахос и Касерес","seed":[-6.4,39.2],"capital":false,"include":["region:Spain/Badajoz","region:Spain/Cáceres"]},
+    {"name":"Балеары","unit":"Провинция Балеарские острова","seed":[3,39.6],"capital":false,"include":["region:Spain/Baleares"]},
+    {"name":"Испанское Марокко","unit":"Испанский протекторат (Джебала, Лукус, Гомара, Риф, Керт), Сеута, Мелилья и зона Танжера","seed":[-5.35,35.5],"capital":false,"include":["region:Spain/Ceuta"],"polys":[[[-7,34.5],[-7,36.05],[-5.2,36.05],[-2,35.7],[-2,34.5]]]}
+  ]
+}

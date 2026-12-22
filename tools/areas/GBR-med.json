@@ -1,0 +1,19 @@
+{
+  "country": "GBR",
+  "division": "Британские владения и подмандатные земли Средиземноморья и Ближнего Востока, Ирак (независим с 1932, на карте британский): ливы",
+  "sources": ["https://qdl.qa/archive/81055/vdc_100037366480.0x000052","https://en.wikipedia.org/wiki/1957_Iraqi_census"],
+  "areas": [
+    {"name":"Мальта","unit":"Колония Мальта","seed":[14.42,35.9],"capital":false,"include":["country:Malta"]},
+    {"name":"Кипр","unit":"Колония Кипр","seed":[33.2,35.05],"capital":false,"include":["country:Cyprus","country:Northern Cyprus","country:Akrotiri Sovereign Base Area","country:Dhekelia Sovereign Base Area"]},
+    {"name":"Палестина","unit":"Подмандатная Палестина","seed":[35.1,31.85],"capital":false,"include":["country:Israel","country:West Bank","country:Gaza Strip"]},
+    {"name":"Трансиордания","unit":"Эмират Трансиордания (под мандатом)","seed":[36.1,31.9],"capital":false,"include":["country:Jordan"]},
+    {"name":"Мосул","unit":"Ливы Мосул, Эрбиль, Киркук, Сулеймания (бывший вилайет Мосул)","seed":[43.13,36.2],"capital":false,"include":["region:Iraq/Ninawa","region:Iraq/Dihok","region:Iraq/Arbil","region:Iraq/At-Ta'mim","region:Iraq/As-Sulaymaniyah"]},
+    {"name":"Багдад","unit":"Ливы Багдад (с Самаррой и Тикритом), Дияла и видимая часть Кута","seed":[44.37,33.35],"capital":false,"include":["region:Iraq/Baghdad","region:Iraq/Diyala","region:Iraq/Sala ad-Din","region:Iraq/Wasit"]},
+    {"name":"Дулейм","unit":"Лива Дулейм (Рамади) с западной пустыней","seed":[43.25,33.4],"capital":false,"include":["region:Iraq/Al-Anbar"]},
+    {"name":"Средний Евфрат","unit":"Ливы Хилла, Кербела (с Неджефом) и видимая часть Дивании","seed":[44.35,32.45],"capital":false,"include":["region:Iraq/Babil","region:Iraq/Karbala'","region:Iraq/An-Najaf","region:Iraq/Al-Qādisiyyah","region:Iraq/Al-Muthannia"]}
+  ],
+  "fixes": [
+    {"to":"Мосул","from":["Багдад"],"poly":[[42.8,35.8],[43.5,35.8],[43.5,35.25],[42.8,35.25]]},
+    {"to":"Мосул","from":["Багдад"],"poly":[[44.3,35.3],[45.1,35.3],[45.1,34.5],[44.75,34.58],[44.3,34.8]]}
+  ]
+}

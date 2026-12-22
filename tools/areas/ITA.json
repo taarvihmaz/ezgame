@@ -1,0 +1,34 @@
+{
+  "country": "ITA",
+  "division": "Статистические области (compartimenti) переписи 1936 года; провинции Ливии после реформы декабря 1934 года; Додеканес",
+  "sources": ["https://it.wikipedia.org/wiki/Territorio_Militare_del_Sud","https://en.wikipedia.org/wiki/Southern_Military_Territory","Население и состав провинций Ливии, перепись 1936: https://ebiblio.istat.it/digibib/Censimenti%20popolazione/censpop1936/IST0005817vol5_LibiaIsoleitalianedellEgeoTientsin/IST0005817cp1936_LibiaIsoleitalianedellEgeoTientsin+OCRottimizzato.pdf"],
+  "areas": [
+    {"name":"Лацио","unit":"Лацио: провинции Рим, Витербо, Риети, Фрозиноне, Литтория","seed":[12.5,41.9],"capital":true,"include":["nuts:ITI4"]},
+    {"name":"Пьемонт","unit":"Пьемонт: Турин, Аоста, Верчелли, Новара, Алессандрия, Асти, Кунео","seed":[7.7,45.05],"capital":false,"include":["nuts:ITC1","nuts:ITC2"]},
+    {"name":"Лигурия","unit":"Лигурия: Генуя, Империя, Савона, Специя","seed":[8.95,44.45],"capital":false,"include":["nuts:ITC3"]},
+    {"name":"Ломбардия","unit":"Ломбардия: Милан, Варесе, Комо, Сондрио, Бергамо, Брешиа, Павия, Кремона, Мантуя","seed":[9.3,45.45],"capital":false,"include":["nuts:ITC4"]},
+    {"name":"Венеция-Тридентина","unit":"Венеция-Тридентина: Больцано и Тренто","seed":[11.2,46.2],"capital":false,"include":["nuts:ITH1","nuts:ITH2"]},
+    {"name":"Венето","unit":"Венето: Венеция, Падуя, Верона, Виченца, Тревизо, Беллуно, Ровиго и Удине (Фриули)","seed":[11.9,45.45],"capital":false,"include":["nuts:ITH3","nuts:ITH41","nuts:ITH42","region:Italy/Venezia"]},
+    {"name":"Венеция-Джулия","unit":"Венеция-Джулия и Зара: Триест, Гориция, Пола, Фиуме","seed":[13.9,45.72],"capital":false,"include":["nuts:ITH43","nuts:ITH44","nuts:SI","nuts:HR","region:Croatia/Primorsko-Goranska"]},
+    {"name":"Эмилия","unit":"Эмилия: Пьяченца, Парма, Реджо, Модена, Болонья, Феррара, Равенна, Форли","seed":[11.3,44.5],"capital":false,"include":["nuts:ITH5","country:San Marino"]},
+    {"name":"Тоскана","unit":"Тоскана: Флоренция, Пистоя, Лукка, Масса-Каррара, Пиза, Ливорно, Сиена, Ареццо, Гроссето","seed":[11.2,43.5],"capital":false,"include":["nuts:ITI1"]},
+    {"name":"Марке","unit":"Марке: Анкона, Пезаро-Урбино, Мачерата, Асколи-Пичено","seed":[13.2,43.4],"capital":false,"include":["nuts:ITI3"]},
+    {"name":"Умбрия","unit":"Умбрия: Перуджа и Терни","seed":[12.5,42.95],"capital":false,"include":["nuts:ITI2"]},
+    {"name":"Абруцци и Молизе","unit":"Абруцци и Молизе: Аквила, Терамо, Пескара, Кьети, Кампобассо","seed":[13.8,42.15],"capital":false,"include":["nuts:ITF1","nuts:ITF2"]},
+    {"name":"Кампания","unit":"Кампания: Неаполь, Беневенто, Авеллино, Салерно","seed":[14.6,40.95],"capital":false,"include":["nuts:ITF3"]},
+    {"name":"Апулия","unit":"Апулия: Фоджа, Бари, Таранто (Ионио), Бриндизи, Лечче","seed":[16.5,41],"capital":false,"include":["nuts:ITF4"]},
+    {"name":"Лукания","unit":"Лукания (Базиликата): Потенца и Матера","seed":[16,40.5],"capital":false,"include":["nuts:ITF5"]},
+    {"name":"Калабрия","unit":"Калабрия: Козенца, Катандзаро, Реджо","seed":[16.4,39.1],"capital":false,"include":["nuts:ITF6"]},
+    {"name":"Сицилия","unit":"Сицилия: девять провинций","seed":[14,37.6],"capital":false,"include":["nuts:ITG1","region:Italy/Messina","region:Italy/Siracusa"]},
+    {"name":"Сардиния","unit":"Сардиния: Кальяри, Нуоро, Сассари","seed":[9,40.1],"capital":false,"include":["nuts:ITG2"]},
+    {"name":"Додеканес","unit":"Итальянские острова Эгейского моря (Родос)","seed":[27.95,36.25],"capital":false,"include":["region:Greece/Notio Aigaio"]},
+    {"name":"Триполи","unit":"Провинция Триполи (с декабря 1934) и видимый край Военной территории Юга с Гадамесом","seed":[13.1,32.6],"capital":false,"include":["region:Libya/An Nuqat al Khams","region:Libya/Al Jifarah","region:Libya/Az Zawiyah","region:Libya/Tajura' wa an Nawahi al Arba","region:Libya/Mizdah","region:Libya/Ghadamis"]},
+    {"name":"Мисурата","unit":"Провинция Мисурата (с декабря 1934)","seed":[15,32.2],"capital":false,"include":["region:Libya/Misratah","region:Libya/Al Marqab","region:Libya/Surt"]},
+    {"name":"Бенгази","unit":"Провинция Бенгази (с декабря 1934)","seed":[20.4,31.9],"capital":false,"include":["region:Libya/Benghazi","region:Libya/Al Marj","region:Libya/Ajdabiya"]},
+    {"name":"Дерна","unit":"Провинция Дерна (с декабря 1934)","seed":[22.5,32.5],"capital":false,"include":["region:Libya/Al Qubbah","region:Libya/Al Jabal al Akhdar","region:Libya/Al Butnan"]}
+  ],
+  "fixes": [
+    {"to":"Марке","from":["Эмилия"],"poly":[[12.09,43.7],[12.09,43.83],[12.15,43.9],[12.22,43.94],[12.31,43.96],[12.4,43.91],[12.42,43.86],[12.5,43.7]]},
+    {"to":"Абруцци и Молизе","from":["Кампания"],"poly":[[14.02,41.56],[14.42,41.56],[14.36,41.43],[14.22,41.385],[14.1,41.4],[14.04,41.46]]}
+  ]
+}

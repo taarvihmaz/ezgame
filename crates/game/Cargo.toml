@@ -1,0 +1,26 @@
+[package]
+name = "ezgame"
+version.workspace = true
+edition.workspace = true
+description = "Пиксельная стратегия 1936: окно игры, карта и панели."
+
+[[bin]]
+name = "ezgame"
+path = "src/main.rs"
+
+[dependencies]
+sim = { path = "../sim" }
+bevy_egui = { version = "0.43.2", default-features = false, features = ["render", "default_fonts"] }
+
+[dependencies.bevy]
+version = "0.20.1"
+default-features = false
+features = [
+    "default_app",
+    "std",
+    "multi_threaded",
+    "bevy_winit",
+    "x11",
+    "2d_bevy_render",
+    "png",
+]
