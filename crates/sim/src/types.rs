@@ -1,4 +1,4 @@
-//! Основные понятия игры: страны, провинции, режимы экономики, стройка, производство.
+//! Основные понятия игры: страны, области, провинции, режимы экономики, стройка, производство.
 
 use crate::date::Date;
 use crate::map::ProvinceId;
@@ -64,6 +64,7 @@ impl EconomyMode {
 pub enum BuildKind {
     CivilianFactory,
     MilitaryFactory,
+    Infrastructure,
     Fort,
 }
 
@@ -73,6 +74,7 @@ impl BuildKind {
         match self {
             BuildKind::CivilianFactory => 720.0,
             BuildKind::MilitaryFactory => 540.0,
+            BuildKind::Infrastructure => 420.0,
             BuildKind::Fort => 300.0,
         }
     }
@@ -81,8 +83,14 @@ impl BuildKind {
         match self {
             BuildKind::CivilianFactory => "Гражданский завод",
             BuildKind::MilitaryFactory => "Военный завод",
+            BuildKind::Infrastructure => "Инфраструктура",
             BuildKind::Fort => "Укрепление",
         }
+    }
+
+    /// Укрепления стоят в провинции, всё остальное строится для области целиком.
+    pub fn for_province(self) -> bool {
+        self == BuildKind::Fort
     }
 }
 
@@ -90,6 +98,7 @@ impl BuildKind {
 #[derive(Clone, Debug)]
 pub struct Construction {
     pub kind: BuildKind,
+    /// Провинция укрепления; для заводов и инфраструктуры важна только её область.
     pub province: ProvinceId,
     pub progress: f32,
     /// Сколько гражданских заводов работало на стройке в последний день.
@@ -151,6 +160,8 @@ pub const MEN_PER_DIVISION: f32 = 10.0;
 pub const MAX_FACTORIES_PER_PROJECT: u32 = 10;
 /// Максимальный уровень укреплений.
 pub const MAX_FORT: u32 = 5;
+/// Максимальный уровень инфраструктуры области.
+pub const MAX_INFRASTRUCTURE: u32 = 5;
 
 #[derive(Clone, Debug)]
 pub struct Country {
@@ -173,6 +184,12 @@ pub struct Country {
     /// Доля сил в наступлении (0..1).
     pub offensive: f32,
     pub aggression: f32,
+    /// Провинции, которые приказано атаковать в первую очередь.
+    pub attack_orders: Vec<ProvinceId>,
+    /// Провинции, куда приказано стянуть больше войск.
+    pub reinforce_orders: Vec<ProvinceId>,
+    /// До какого дня партии страна отдыхает после войны (ИИ не начинает новую).
+    pub rest_until: u32,
 }
 
 impl Country {
@@ -182,11 +199,16 @@ impl Country {
 
     /// Качество войск: танки делают каждую дивизию сильнее.
     pub fn quality(&self) -> f32 {
+        self.quality_on(1.0)
+    }
+
+    /// То же на местности, где танки полезны лишь на долю `tanks` (горы, болота, лес).
+    pub fn quality_on(&self, tanks: f32) -> f32 {
         let army = self.army();
         if army <= 0.0 {
             1.0
         } else {
-            1.0 + 1.2 * self.armor / army
+            1.0 + 1.2 * tanks * self.armor / army
         }
     }
 
@@ -201,21 +223,43 @@ impl Country {
     }
 }
 
+/// Область в игре: экономика и управление.
 #[derive(Clone, Debug)]
-pub struct Province {
+pub struct Area {
+    /// Законный владелец.
     pub owner: CountryId,
+    /// Кто управляет сейчас. Меняется, только когда заняты все провинции области.
     pub controller: CountryId,
+    /// Население, млн человек.
+    pub population: f32,
     pub civilian: u32,
     pub military: u32,
-    pub fort: u32,
-    /// Сколько дивизий стоит в провинции (считается каждый день автоматически).
-    pub garrison: f32,
+    /// Дороги, железные дороги, порты: 0..5.
+    pub infrastructure: u32,
+    /// Добыча по порядку Resource::ALL.
+    pub resources: [u8; 5],
 }
 
-impl Province {
+impl Area {
     pub fn occupied(&self) -> bool {
         self.owner != self.controller
     }
+
+    pub fn factories(&self) -> u32 {
+        self.civilian + self.military
+    }
+}
+
+/// Провинция в игре: тактика.
+#[derive(Clone, Debug)]
+pub struct Province {
+    /// Чьи войска держат провинцию.
+    pub controller: CountryId,
+    pub fort: u32,
+    /// Историческое название укреплений («Линия Мажино»).
+    pub fort_name: Option<String>,
+    /// Сколько дивизий стоит в провинции (считается каждый день автоматически).
+    pub garrison: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -248,6 +292,10 @@ pub struct Battle {
     /// Откуда идёт удар (своя провинция по соседству).
     pub from: ProvinceId,
     pub by_sea: bool,
+    /// Удар идёт через реку.
+    pub by_river: bool,
+    /// Сколько дней ещё наводят переправу (пока не 0, бой не продвигается).
+    pub crossing: u32,
     pub progress: f32,
     /// Прирост progress за последний день (для плавной заливки на экране).
     pub rate: f32,

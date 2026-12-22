@@ -1,0 +1,14 @@
+{
+  "country": "EGY",
+  "division": "Провинции (мудирии), губернаторства и пограничные управления Египта на 1936 год, в пределах карты (севернее 30°)",
+  "sources": ["Контуры: tools/data/admin1.json, современные провинции, сгруппированы","Край пустыни в fixes и население: по памяти (перепись 1937 года), приблизительно, источники в сети не открылись, не сверено"],
+  "areas": [
+    {"name":"Каир","unit":"Губернаторство Каир, провинции Кальюбия, Минуфия и север Гизы","seed":[31.3,30.1],"capital":true,"include":["region:Egypt/Al Qahirah","region:Egypt/Al Jizah","region:Egypt/Al Qalyubiyah","region:Egypt/Al Minufiyah"]},
+    {"name":"Дельта Нила","unit":"Провинции Бухейра, Гарбия, Дакахлия, Шаркия, губернаторства Александрия и Дамиетта","seed":[31,30.8],"capital":false,"include":["region:Egypt/Al Buhayrah","region:Egypt/Al Iskandariyah","region:Egypt/Al Gharbiyah","region:Egypt/Kafr ash Shaykh","region:Egypt/Ad Daqahliyah","region:Egypt/Ash Sharqiyah","region:Egypt/Dumyat"]},
+    {"name":"Западная пустыня","unit":"Пограничное управление Западной пустыни (Мерса-Матрух, Вади-Натрун)","seed":[27.2,31.2],"capital":false,"include":["region:Egypt/Matruh"]},
+    {"name":"Синай и Канал","unit":"Губернаторства Канала (Порт-Саид, Исмаилия) и Суэц, пограничное управление Синая","seed":[32.6,30.6],"capital":false,"include":["region:Egypt/Shamal Sina'","region:Egypt/Bur Sa`id","region:Egypt/Al Isma`iliyah","region:Egypt/As Suways"]}
+  ],
+  "fixes": [
+    {"to":"Западная пустыня","from":["Дельта Нила","Каир"],"poly":[[29.5,30.86],[29.95,30.86],[30.35,30.72],[30.62,30.5],[30.8,30.28],[30.95,30.12],[31,29.9],[29,29.9],[29,30.86]]}
+  ]
+}

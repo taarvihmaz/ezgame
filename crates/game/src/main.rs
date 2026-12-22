@@ -1,7 +1,10 @@
 //! Пиксельная стратегия 1936: окно игры.
 //! Логика мира живёт в крейте `sim`, здесь только экран, мышь и панели.
 
+mod labels;
+mod map_paint;
 mod map_view;
+mod region_panel;
 mod ui;
 
 use bevy::prelude::*;
@@ -27,15 +30,32 @@ pub enum Screen {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MapMode {
+    /// Страны, фронт, рельеф лёгкой фактурой.
     Political,
+    /// Каждая область своим оттенком.
+    Areas,
     Terrain,
     Industry,
+    Resources,
+    Infrastructure,
 }
 
 impl MapMode {
+    pub const ALL: [MapMode; 6] = [
+        MapMode::Political,
+        MapMode::Areas,
+        MapMode::Terrain,
+        MapMode::Industry,
+        MapMode::Resources,
+        MapMode::Infrastructure,
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             MapMode::Political => "Политическая",
+            MapMode::Areas => "Области",
+            MapMode::Resources => "Ресурсы",
+            MapMode::Infrastructure => "Инфраструктура",
             MapMode::Terrain => "Рельеф",
             MapMode::Industry => "Промышленность",
         }
@@ -49,9 +69,16 @@ pub struct Game {
     pub paused: bool,
     /// 1..=5
     pub speed: usize,
-    /// Накопленное время до следующего дня.
+    /// Какая доля текущего дня уже прошла: 0..1.
     pub accum: f32,
+    /// Выбранная провинция: для неё открыта панель «Область | Провинция».
     pub selected: Option<ProvinceId>,
+    /// Провинция под курсором (для подсказки), если курсор над картой, а не над панелью.
+    pub hovered: Option<ProvinceId>,
+    /// Провинция, на которую навели в списке панели: её подсвечивает карта.
+    pub highlighted: Option<ProvinceId>,
+    /// Какой ресурс показывает карта ресурсов.
+    pub resource: sim::Resource,
     pub country_window: Option<CountryId>,
     pub show_construction: bool,
     pub show_production: bool,
@@ -71,6 +98,9 @@ impl Game {
             speed: 3,
             accum: 0.0,
             selected: None,
+            hovered: None,
+            highlighted: None,
+            resource: sim::Resource::Coal,
             country_window: None,
             show_construction: false,
             show_production: false,
@@ -81,12 +111,9 @@ impl Game {
     }
 
     /// Доля текущего дня, которая уже прошла (для плавной заливки фронта).
+    /// На паузе не меняется: фронт стоит там, где его остановили.
     pub fn day_fraction(&self) -> f32 {
-        if self.paused {
-            0.0
-        } else {
-            (self.accum / SECONDS_PER_DAY[self.speed - 1]).clamp(0.0, 1.0)
-        }
+        self.accum.clamp(0.0, 1.0)
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
@@ -102,7 +129,7 @@ impl Default for Game {
 
 fn main() {
     App::new()
-        .insert_resource(ClearColor(Color::srgb_u8(14, 22, 38)))
+        .insert_resource(ClearColor(Color::srgb_u8(17, 27, 46)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Пиксельная стратегия 1936".into(),
@@ -134,14 +161,10 @@ fn tick_time(time: Res<Time>, mut game: ResMut<Game>) {
     if game.screen != Screen::Playing || game.paused {
         return;
     }
-    if !game.world.battles.is_empty() {
-        game.dirty = true; // фронт ползёт плавно каждый кадр
-    }
-    game.accum += dt;
-    let per_day = SECONDS_PER_DAY[game.speed - 1];
+    game.accum += dt / SECONDS_PER_DAY[game.speed - 1];
     let mut steps = 0;
-    while game.accum >= per_day && steps < 5 {
-        game.accum -= per_day;
+    while game.accum >= 1.0 && steps < 5 {
+        game.accum -= 1.0;
         game.world.step_day();
         game.dirty = true;
         steps += 1;

@@ -5,10 +5,12 @@
   "type": "module",
   "description": "Только генератор карты. Сама игра на Rust, см. README.md.",
   "scripts": {
-    "map": "node tools/build-map.mjs"
+    "map": "node tools/build-map.mjs",
+    "map:preview": "node tools/preview-map.mjs",
+    "map:check": "node tools/check-map.mjs",
+    "map:data": "node tools/fetch-data.mjs"
   },
   "devDependencies": {
-    "topojson-client": "^3.1.0",
-    "world-atlas": "^2.0.2"
+    "pngjs": "^7.0.0"
   }
 }

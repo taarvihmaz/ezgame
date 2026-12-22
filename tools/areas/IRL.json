@@ -1,0 +1,11 @@
+{
+  "country": "IRL",
+  "division": "Провинции Ирландского Свободного государства (26 графств), границы на 1 января 1936",
+  "sources": [],
+  "areas": [
+    {"name":"Ленстер","unit":"Ленстер: 12 графств","seed":[-6.3,53.33],"capital":true,"include":["region:Ireland/Dublin","region:Ireland/Dún Laoghaire–Rathdown","region:Ireland/Fingal","region:Ireland/South Dublin","region:Ireland/Wicklow","region:Ireland/Wexford","region:Ireland/Kilkenny","region:Ireland/Carlow","region:Ireland/Kildare","region:Ireland/Laoighis","region:Ireland/Offaly","region:Ireland/Westmeath","region:Ireland/Longford","region:Ireland/Meath","region:Ireland/Louth"]},
+    {"name":"Манстер","unit":"Манстер: Корк, Керри, Лимерик, Клэр, Типперэри, Уотерфорд","seed":[-8.5,51.93],"include":["region:Ireland/Cork","region:Ireland/Kerry","region:Ireland/Limerick","region:Ireland/Clare","region:Ireland/Waterford","region:Ireland/North Tipperary","region:Ireland/South Tipperary"]},
+    {"name":"Коннахт","unit":"Коннахт: Голуэй, Мейо, Слайго, Литрим, Роскоммон","seed":[-8.98,53.32],"include":["region:Ireland/Galway","region:Ireland/Mayo","region:Ireland/Sligo","region:Ireland/Leitrim","region:Ireland/Roscommon"]},
+    {"name":"Ольстер","unit":"Ольстер (часть в Ирландии): Донегол, Каван, Монахан","seed":[-7.85,54.85],"include":["region:Ireland/Donegal","region:Ireland/Cavan","region:Ireland/Monaghan"]}
+  ]
+}

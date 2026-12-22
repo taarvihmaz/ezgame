@@ -1,11 +1,10 @@
 //! Мир игры: всё состояние партии и действия игрока.
 
-use std::collections::HashMap;
-
 use serde::Deserialize;
 
 use crate::date::Date;
-use crate::map::{MapData, ProvinceId};
+use crate::map::{AreaId, MapData, ProvinceId};
+use crate::regions::Regions;
 use crate::rng::Rng;
 use crate::types::*;
 
@@ -15,6 +14,9 @@ pub struct World {
     /// Сколько дней прошло с начала партии.
     pub day: u32,
     pub countries: Vec<Country>,
+    /// Области: экономика.
+    pub areas: Vec<Area>,
+    /// Провинции: война.
     pub provinces: Vec<Province>,
     pub wars: Vec<War>,
     pub battles: Vec<Battle>,
@@ -39,46 +41,53 @@ struct RawCountry {
 #[derive(Deserialize)]
 struct RawStart {
     countries: Vec<RawCountry>,
-    forts: HashMap<String, serde_json::Value>,
 }
+
+/// Сколько дней страна приходит в себя после войны.
+const REST_DAYS: u32 = 365;
 
 /// Данные, вшитые в игру.
 pub const MAP_JSON: &str = include_str!("../../../data/map.json");
 pub const START_JSON: &str = include_str!("../../../data/countries_1936.json");
+pub const REGIONS_JSON: &str = include_str!("../../../data/regions_1936.json");
 
 impl World {
     /// Новая партия 1 января 1936 года.
     pub fn new_1936(seed: u64) -> World {
-        World::from_data(MAP_JSON, START_JSON, seed).expect("встроенные данные карты")
+        World::from_data(MAP_JSON, START_JSON, REGIONS_JSON, seed).expect("встроенные данные карты")
     }
 
-    pub fn from_data(map_json: &str, start_json: &str, seed: u64) -> Result<World, String> {
-        let map = MapData::from_json(map_json)?;
+    pub fn from_data(
+        map_json: &str,
+        start_json: &str,
+        regions_json: &str,
+        seed: u64,
+    ) -> Result<World, String> {
+        let mut map = MapData::from_json(map_json)?;
+        let regions = Regions::from_json(regions_json, &map)?;
+        for a in &mut map.areas {
+            a.industry = regions.industry[a.id];
+            a.unit = regions.units[a.id].clone();
+        }
         let start: RawStart =
             serde_json::from_str(start_json).map_err(|e| format!("countries_1936.json: {e}"))?;
 
         let mut codes: Vec<String> = Vec::new();
-        for p in &map.provinces {
-            if !codes.contains(&p.country) {
-                codes.push(p.country.clone());
+        for a in &map.areas {
+            if !codes.contains(&a.country) {
+                codes.push(a.country.clone());
             }
         }
         let mut countries = Vec::new();
         for code in &codes {
             let raw = start.countries.iter().find(|c| &c.code == code);
-            let capital = map
-                .provinces
-                .iter()
-                .find(|p| &p.country == code && p.capital)
-                .or_else(|| map.provinces.iter().find(|p| &p.country == code))
-                .map(|p| p.id)
+            let own = || map.areas.iter().filter(|a| &a.country == code);
+            let capital = own()
+                .find(|a| a.capital)
+                .or_else(|| own().next())
+                .map(|a| a.seat)
                 .unwrap_or(0);
-            let population: f32 = map
-                .provinces
-                .iter()
-                .filter(|p| &p.country == code)
-                .map(|p| p.population)
-                .sum();
+            let population: f32 = own().map(|a| regions.population[a.id]).sum();
             let (name, color, leader, divisions, armor, aggression) = match raw {
                 Some(r) => (
                     r.name.clone(),
@@ -113,29 +122,42 @@ impl World {
                 lines: Vec::new(),
                 offensive: 0.0,
                 aggression,
+                attack_orders: Vec::new(),
+                reinforce_orders: Vec::new(),
+                rest_until: 0,
             });
         }
 
-        let mut provinces = Vec::new();
-        for p in &map.provinces {
-            let owner = codes.iter().position(|c| c == &p.country).unwrap();
-            let civilian = ((p.industry as f32) * 0.55).round() as u32;
-            let civilian = if p.capital { civilian.max(1) } else { civilian };
-            let military = p.industry.saturating_sub(civilian);
-            let fort = start
-                .forts
-                .get(&p.name)
-                .and_then(|v| v.as_u64())
-                .map(|v| (v as u32).min(MAX_FORT))
-                .unwrap_or(0);
-            provinces.push(Province {
+        let mut areas = Vec::new();
+        for a in &map.areas {
+            let owner = codes.iter().position(|c| c == &a.country).unwrap();
+            let civilian = ((a.industry as f32) * 0.55).round() as u32;
+            let civilian = if a.capital { civilian.max(1) } else { civilian };
+            areas.push(Area {
                 owner,
                 controller: owner,
+                population: regions.population[a.id],
                 civilian,
-                military,
-                fort,
-                garrison: 0.0,
+                military: a.industry.saturating_sub(civilian),
+                infrastructure: regions.infrastructure[a.id],
+                resources: regions.resources[a.id],
             });
+        }
+        let mut provinces: Vec<Province> = map
+            .provinces
+            .iter()
+            .map(|p| Province {
+                controller: areas[p.area].owner,
+                fort: 0,
+                fort_name: None,
+                garrison: 0.0,
+            })
+            .collect();
+        for (p, level, name) in regions.forts {
+            if level > provinces[p].fort {
+                provinces[p].fort = level;
+                provinces[p].fort_name = Some(name);
+            }
         }
 
         let mut world = World {
@@ -143,6 +165,7 @@ impl World {
             date: Date::START,
             day: 0,
             countries,
+            areas,
             provinces,
             wars: Vec::new(),
             battles: Vec::new(),
@@ -184,33 +207,46 @@ impl World {
 
     // ---------- показатели ----------
 
-    /// Гражданские заводы страны. Занятые провинции дают половину.
-    pub fn civilian_factories(&self, c: CountryId) -> f32 {
-        self.provinces
+    /// Законный владелец провинции: тот, кому принадлежит её область.
+    pub fn owner_of(&self, p: ProvinceId) -> CountryId {
+        self.areas[self.map.provinces[p].area].owner
+    }
+
+    /// Провинцию держит не её законный владелец.
+    pub fn is_occupied(&self, p: ProvinceId) -> bool {
+        self.owner_of(p) != self.provinces[p].controller
+    }
+
+    /// Сколько провинций области держит страна.
+    pub fn held_in_area(&self, a: AreaId, c: CountryId) -> usize {
+        self.map.areas[a]
+            .provinces
             .iter()
-            .filter(|p| p.controller == c)
-            .map(|p| {
-                if p.owner == c {
-                    p.civilian as f32
-                } else {
-                    p.civilian as f32 * 0.5
-                }
-            })
-            .sum()
+            .filter(|&&p| self.provinces[p].controller == c)
+            .count()
+    }
+
+    /// За область идёт борьба: часть провинций у одних, часть у других.
+    pub fn area_contested(&self, a: AreaId) -> bool {
+        self.held_in_area(a, self.areas[a].controller) < self.map.areas[a].provinces.len()
+    }
+
+    fn factories(&self, c: CountryId, count: impl Fn(&Area) -> u32) -> f32 {
+        self.areas
+            .iter()
+            .filter(|a| a.controller == c)
+            .map(|a| count(a) as f32 * if a.owner == c { 1.0 } else { 0.5 })
+            .sum::<f32>()
+            + 0.0 // пустая сумма это -0.0, на экране был бы минус
+    }
+
+    /// Гражданские заводы страны. Занятые области дают половину.
+    pub fn civilian_factories(&self, c: CountryId) -> f32 {
+        self.factories(c, |a| a.civilian)
     }
 
     pub fn military_factories(&self, c: CountryId) -> f32 {
-        self.provinces
-            .iter()
-            .filter(|p| p.controller == c)
-            .map(|p| {
-                if p.owner == c {
-                    p.military as f32
-                } else {
-                    p.military as f32 * 0.5
-                }
-            })
-            .sum()
+        self.factories(c, |a| a.military)
     }
 
     /// Гражданские заводы, которые могут строить (остальные делают товары для населения).
@@ -226,34 +262,66 @@ impl World {
         total.saturating_sub(used)
     }
 
-    /// Мест под заводы в провинции.
-    pub fn slots(&self, p: ProvinceId) -> u32 {
-        (self.map.provinces[p].industry + 4).max(4)
+    /// Мест под заводы в области: больше там, где развиты промышленность и дороги.
+    pub fn slots(&self, a: AreaId) -> u32 {
+        self.map.areas[a].industry + 2 + self.areas[a].infrastructure
     }
 
     /// Занятые места: построенные заводы и заводы в стройке.
-    pub fn used_slots(&self, p: ProvinceId) -> u32 {
-        let prov = &self.provinces[p];
+    pub fn used_slots(&self, a: AreaId) -> u32 {
         let building = self
             .countries
             .iter()
             .flat_map(|c| c.queue.iter())
-            .filter(|b| b.province == p && b.kind != BuildKind::Fort)
+            .filter(|b| {
+                self.map.provinces[b.province].area == a
+                    && matches!(
+                        b.kind,
+                        BuildKind::CivilianFactory | BuildKind::MilitaryFactory
+                    )
+            })
             .count() as u32;
-        prov.civilian + prov.military + building
+        self.areas[a].factories() + building
+    }
+
+    /// Во сколько обойдётся стройка здесь, в «заводо-днях»: рельеф дороже или дешевле,
+    /// хорошие дороги ускоряют (уровень 3 это обычная цена).
+    pub fn build_cost(&self, kind: BuildKind, p: ProvinceId) -> f32 {
+        let def = &self.map.provinces[p];
+        let terrain = if kind.for_province() {
+            def.terrain.build_cost()
+        } else {
+            self.map.area_build_cost(def.area)
+        };
+        let roads = 0.7 + 0.1 * self.areas[def.area].infrastructure as f32;
+        kind.cost() * terrain / roads
     }
 
     pub fn population(&self, c: CountryId) -> f32 {
-        self.provinces
+        self.areas
             .iter()
-            .enumerate()
-            .filter(|(_, p)| p.owner == c && p.controller == c)
-            .map(|(i, _)| self.map.provinces[i].population)
-            .sum()
+            .filter(|a| a.owner == c && a.controller == c)
+            .map(|a| a.population)
+            .sum::<f32>()
+            + 0.0
+    }
+
+    /// Сколько тысяч человек в год даёт армии область при нынешнем курсе страны.
+    pub fn area_manpower_per_year(&self, a: AreaId) -> f32 {
+        let area = &self.areas[a];
+        if area.occupied() {
+            return 0.0;
+        }
+        let rate = self.countries[area.owner].mode.manpower_per_year();
+        area.population * 1000.0 * rate
     }
 
     pub fn province_count(&self, c: CountryId) -> usize {
         self.provinces.iter().filter(|p| p.controller == c).count()
+    }
+
+    pub fn area_count(&self, c: CountryId) -> usize {
+        self.areas.iter().filter(|a| a.controller == c).count()
     }
 
     pub fn at_war(&self, a: CountryId, b: CountryId) -> bool {
@@ -272,7 +340,7 @@ impl World {
 
     /// Страны, с которыми есть общая граница (по суше или через пролив).
     pub fn neighbor_countries(&self, c: CountryId) -> Vec<CountryId> {
-        let mut out = Vec::new();
+        let mut out: Vec<CountryId> = Vec::new();
         for (i, p) in self.provinces.iter().enumerate() {
             if p.controller != c {
                 continue;
@@ -301,27 +369,47 @@ impl World {
         kind: BuildKind,
         p: ProvinceId,
     ) -> Result<(), String> {
-        let prov = &self.provinces[p];
-        if prov.controller != c {
-            return Err("Провинция не под вашим контролем".into());
-        }
+        let a = self.map.provinces[p].area;
+        let queued = |what: BuildKind| {
+            self.countries[c]
+                .queue
+                .iter()
+                .filter(|b| b.kind == what)
+                .filter(|b| {
+                    if what.for_province() {
+                        b.province == p
+                    } else {
+                        self.map.provinces[b.province].area == a
+                    }
+                })
+                .count() as u32
+        };
         match kind {
             BuildKind::Fort => {
-                let queued = self.countries[c]
-                    .queue
-                    .iter()
-                    .filter(|b| b.province == p && b.kind == BuildKind::Fort)
-                    .count();
-                if prov.fort + queued as u32 >= MAX_FORT {
+                if self.provinces[p].controller != c {
+                    return Err("Провинция не под вашим контролем".into());
+                }
+                if self.provinces[p].fort + queued(kind) >= MAX_FORT {
                     return Err("Укрепления уже на максимуме".into());
                 }
             }
-            _ => {
-                if prov.owner != c {
+            BuildKind::Infrastructure => {
+                if self.areas[a].controller != c {
+                    return Err("Область не под вашим контролем".into());
+                }
+                if self.areas[a].infrastructure + queued(kind) >= MAX_INFRASTRUCTURE {
+                    return Err("Инфраструктура уже на максимуме".into());
+                }
+            }
+            BuildKind::CivilianFactory | BuildKind::MilitaryFactory => {
+                if self.areas[a].controller != c {
+                    return Err("Область не под вашим контролем".into());
+                }
+                if self.areas[a].owner != c {
                     return Err("Заводы можно строить только на своей земле".into());
                 }
-                if self.used_slots(p) >= self.slots(p) {
-                    return Err("В провинции нет свободных мест".into());
+                if self.used_slots(a) >= self.slots(a) {
+                    return Err("В области нет свободных мест под заводы".into());
                 }
             }
         }
@@ -352,6 +440,12 @@ impl World {
         if mode == country.mode {
             country.mode_target = None;
             return;
+        }
+        if country
+            .mode_target
+            .is_some_and(|(target, _)| target == mode)
+        {
+            return; // переход уже идёт, второй раз срок не начинаем
         }
         let days = if mode > country.mode { 45 } else { 15 };
         country.mode_target = Some((mode, days));
@@ -393,12 +487,52 @@ impl World {
         self.countries[c].offensive = share.clamp(0.0, 1.0);
     }
 
+    /// Приказ атаковать провинцию в первую очередь (или отмена приказа).
+    pub fn toggle_attack_order(&mut self, c: CountryId, p: ProvinceId) -> Result<(), String> {
+        if let Some(i) = self.countries[c].attack_orders.iter().position(|&x| x == p) {
+            self.countries[c].attack_orders.remove(i);
+            return Ok(());
+        }
+        if !self.at_war(c, self.provinces[p].controller) {
+            return Err("С этой страной нет войны".into());
+        }
+        if !self
+            .map
+            .neighbors(p)
+            .any(|(n, _)| self.provinces[n].controller == c)
+        {
+            return Err("Рядом нет ваших войск".into());
+        }
+        self.countries[c].attack_orders.push(p);
+        Ok(())
+    }
+
+    /// Приказ стянуть в провинцию больше дивизий (или отмена приказа).
+    pub fn toggle_reinforce_order(&mut self, c: CountryId, p: ProvinceId) -> Result<(), String> {
+        if let Some(i) = self.countries[c]
+            .reinforce_orders
+            .iter()
+            .position(|&x| x == p)
+        {
+            self.countries[c].reinforce_orders.remove(i);
+        } else if self.provinces[p].controller != c {
+            return Err("Провинция не под вашим контролем".into());
+        } else {
+            self.countries[c].reinforce_orders.push(p);
+        }
+        self.update_garrisons();
+        Ok(())
+    }
+
     pub fn declare_war(&mut self, a: CountryId, b: CountryId) -> Result<(), String> {
         if a == b || !self.countries[a].alive || !self.countries[b].alive {
             return Err("Нельзя объявить войну".into());
         }
         if self.at_war(a, b) {
             return Err("Война уже идёт".into());
+        }
+        if !self.neighbor_countries(a).contains(&b) {
+            return Err("Общей границы нет: воевать можно только с соседями".into());
         }
         self.wars.push(War {
             attacker: a,
@@ -412,8 +546,8 @@ impl World {
         );
         self.add_news(format!("{an} объявляет войну: {bn}."));
         for side in [a, b] {
-            if !self.is_player(side) && self.countries[side].offensive < 0.1 {
-                self.countries[side].offensive = 0.4;
+            if !self.is_player(side) {
+                self.countries[side].offensive = crate::ai::offensive_share(self, side);
             }
         }
         if self.is_player(b) {
@@ -438,21 +572,28 @@ impl World {
         Ok(())
     }
 
-    /// Белый мир: каждый получает свои провинции обратно.
-    pub fn make_peace(&mut self, a: CountryId, b: CountryId) {
-        self.wars.retain(|w| {
-            !((w.attacker == a && w.defender == b) || (w.attacker == b && w.defender == a))
-        });
-        for p in self.provinces.iter_mut() {
-            if (p.owner == a && p.controller == b) || (p.owner == b && p.controller == a) {
-                p.controller = p.owner;
+    /// Кончает войны, которые подходят под условие; их участникам нужна передышка.
+    pub(crate) fn end_wars(&mut self, over: impl Fn(&War) -> bool) {
+        for w in self.wars.iter().filter(|w| over(w)) {
+            for side in [w.attacker, w.defender] {
+                self.countries[side].rest_until = self.day + REST_DAYS;
             }
         }
-        let provinces = &self.provinces;
-        self.battles.retain(|bt| {
-            let def = provinces[bt.target].controller;
-            !((bt.attacker == a && def == b) || (bt.attacker == b && def == a))
-        });
+        self.wars.retain(|w| !over(w));
+    }
+
+    /// Белый мир: каждый получает свои провинции обратно.
+    pub fn make_peace(&mut self, a: CountryId, b: CountryId) {
+        self.end_wars(|w| w.involves(a) && w.involves(b));
+        for p in 0..self.provinces.len() {
+            let owner = self.owner_of(p);
+            let holder = self.provinces[p].controller;
+            if (owner == a && holder == b) || (owner == b && holder == a) {
+                self.provinces[p].controller = owner;
+            }
+        }
+        self.update_area_control();
+        crate::war::drop_stale_battles(self);
         let (an, bn) = (
             self.countries[a].name.clone(),
             self.countries[b].name.clone(),
@@ -475,16 +616,13 @@ impl World {
         if self.day - war.since_day < 30 {
             return false;
         }
-        let lost = self
-            .provinces
-            .iter()
-            .filter(|p| p.owner == to && p.controller == from)
-            .count();
-        let gained = self
-            .provinces
-            .iter()
-            .filter(|p| p.owner == from && p.controller == to)
-            .count();
+        let held = |owner: CountryId, holder: CountryId| {
+            (0..self.provinces.len())
+                .filter(|&p| self.owner_of(p) == owner && self.provinces[p].controller == holder)
+                .count()
+        };
+        let lost = held(to, from);
+        let gained = held(from, to);
         let accept =
             lost > gained || (lost == gained && self.strength(to) <= self.strength(from) * 1.1);
         if accept {
@@ -509,6 +647,29 @@ impl World {
         crate::war::step(self);
     }
 
+    /// Область переходит к новому хозяину целиком, когда прежний потерял в ней
+    /// последнюю провинцию. Если её заняли несколько стран, хозяин тот, у кого больше.
+    /// Возвращает перемены: (область, кто управлял, кто управляет теперь).
+    pub(crate) fn update_area_control(&mut self) -> Vec<(AreaId, CountryId, CountryId)> {
+        let mut changes = Vec::new();
+        for a in 0..self.areas.len() {
+            let current = self.areas[a].controller;
+            if self.held_in_area(a, current) > 0 {
+                continue;
+            }
+            let winner = self.map.areas[a]
+                .provinces
+                .iter()
+                .map(|&p| self.provinces[p].controller)
+                .max_by_key(|&c| (self.held_in_area(a, c), std::cmp::Reverse(c)));
+            if let Some(winner) = winner {
+                self.areas[a].controller = winner;
+                changes.push((a, current, winner));
+            }
+        }
+        changes
+    }
+
     fn step_modes(&mut self) {
         for c in self.countries.iter_mut() {
             if let Some((mode, days)) = c.mode_target {
@@ -522,32 +683,52 @@ impl World {
         }
     }
 
+    /// Стройки на потерянной земле пропадают сразу и не занимают заводы.
+    fn drop_lost_sites(&mut self, c: CountryId) {
+        let (map, areas, provinces) = (&self.map, &self.areas, &self.provinces);
+        self.countries[c].queue.retain(|b| {
+            let holder = if b.kind.for_province() {
+                provinces[b.province].controller
+            } else {
+                areas[map.provinces[b.province].area].controller
+            };
+            holder == c
+        });
+    }
+
     fn step_construction(&mut self) {
         for c in 0..self.countries.len() {
             if !self.countries[c].alive {
                 continue;
             }
+            self.drop_lost_sites(c);
             let mut free = self.construction_factories(c);
             let speed = self.countries[c].mode.construction_speed();
             let mut finished = Vec::new();
+            let costs: Vec<f32> = self.countries[c]
+                .queue
+                .iter()
+                .map(|b| self.build_cost(b.kind, b.province))
+                .collect();
             for (i, b) in self.countries[c].queue.iter_mut().enumerate() {
                 let n = free.min(MAX_FACTORIES_PER_PROJECT);
                 free -= n;
                 b.assigned = n;
                 b.progress += n as f32 * speed;
-                if b.progress >= b.kind.cost() {
+                if b.progress >= costs[i] {
                     finished.push(i);
                 }
             }
             for &i in finished.iter().rev() {
                 let b = self.countries[c].queue.remove(i);
+                let area = &mut self.areas[self.map.provinces[b.province].area];
                 let prov = &mut self.provinces[b.province];
-                if prov.controller != c {
-                    continue; // провинцию потеряли, стройка пропала
-                }
                 match b.kind {
-                    BuildKind::CivilianFactory => prov.civilian += 1,
-                    BuildKind::MilitaryFactory => prov.military += 1,
+                    BuildKind::CivilianFactory => area.civilian += 1,
+                    BuildKind::MilitaryFactory => area.military += 1,
+                    BuildKind::Infrastructure => {
+                        area.infrastructure = (area.infrastructure + 1).min(MAX_INFRASTRUCTURE)
+                    }
                     BuildKind::Fort => prov.fort = (prov.fort + 1).min(MAX_FORT),
                 }
             }
@@ -605,35 +786,55 @@ impl World {
         }
     }
 
-    /// Раскладывает армию по провинциям: больше всего на фронте.
+    /// Раскладывает армию по провинциям: больше всего на фронте, в тылу почти никого.
     pub fn update_garrisons(&mut self) {
         let n = self.countries.len();
+        // кто с кем воюет, чтобы не перебирать войны для каждой границы
+        let mut hostile = vec![false; n * n];
+        for w in &self.wars {
+            hostile[w.attacker * n + w.defender] = true;
+            hostile[w.defender * n + w.attacker] = true;
+        }
+        // доля сил в наступлении уходит из гарнизонов, только если есть кого штурмовать
+        let mut attacking = vec![false; n];
+        for b in &self.battles {
+            attacking[b.attacker] = true;
+        }
         let mut weights = vec![0.0f32; self.provinces.len()];
         let mut totals = vec![0.0f32; n];
         for (i, p) in self.provinces.iter().enumerate() {
             let c = p.controller;
-            let mut w: f32 = 1.0;
+            let mut w: f32 = 0.3;
             for (nb, by_sea) in self.map.neighbors(i) {
                 let other = self.provinces[nb].controller;
                 if other == c {
                     continue;
                 }
-                if self.at_war(c, other) {
-                    w = w.max(if by_sea { 3.0 } else { 6.0 });
-                } else {
-                    w = w.max(1.5);
-                }
+                w = w.max(match (hostile[c * n + other], by_sea) {
+                    (true, false) => 6.0,
+                    (true, true) => 2.5,
+                    (false, _) => 0.9,
+                });
+            }
+            let country = &self.countries[c];
+            if country.capital == i {
+                w = w.max(1.0) * 1.5;
+            }
+            if country.reinforce_orders.contains(&i) {
+                w = w.max(1.0) * 3.0;
             }
             weights[i] = w;
             totals[c] += w;
         }
         for (i, p) in self.provinces.iter_mut().enumerate() {
             let country = &self.countries[p.controller];
-            let at_war = self.wars.iter().any(|w| w.involves(p.controller));
-            let share = if at_war { 1.0 - country.offensive } else { 1.0 };
-            let pool = country.army() * share;
+            let share = if attacking[p.controller] {
+                1.0 - country.offensive
+            } else {
+                1.0
+            };
             p.garrison = if totals[p.controller] > 0.0 {
-                pool * weights[i] / totals[p.controller]
+                country.army() * share * weights[i] / totals[p.controller]
             } else {
                 0.0
             };

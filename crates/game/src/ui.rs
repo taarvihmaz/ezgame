@@ -3,16 +3,33 @@
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, CornerRadius, RichText, Stroke, Vec2 as EVec2};
-use sim::{BuildKind, CountryId, EconomyMode, Equipment, World};
+use sim::{
+    Climate, Construction, CountryId, EconomyMode, Equipment, MAX_FACTORIES_PER_PROJECT,
+    MAX_INFRASTRUCTURE, Resource, Terrain, World,
+};
 
-use crate::map_view::{MainCamera, cell_to_world};
+use crate::labels::LabelCache;
+use crate::map_paint::{industry_color, infrastructure_color, resource_color, terrain_color};
+use crate::map_view::MainCamera;
 use crate::{Game, MapMode, Screen};
 
 const PAPER: Color32 = Color32::from_rgb(232, 224, 200);
 const INK: Color32 = Color32::from_rgb(30, 26, 20);
-const GOLD: Color32 = Color32::from_rgb(230, 196, 110);
+pub const GOLD: Color32 = Color32::from_rgb(230, 196, 110);
+const ALARM: Color32 = Color32::from_rgb(240, 110, 80);
 
-fn color32(c: [u8; 3]) -> Color32 {
+/// Окна слева от панели «Область | Провинция»: она справа и занимает до 600 точек.
+const LEFT: f32 = 10.0;
+const TOP: f32 = 54.0;
+/// Стройка и производство стоят правее страницы страны, одно под другим.
+const SECOND_COLUMN: f32 = 372.0;
+const SECOND_ROW: f32 = 450.0;
+
+/// Подсказка к приказам атаковать, когда наступать некому.
+pub const NO_OFFENSIVE: &str =
+    "Приказы не работают: доля сил в наступлении 0%. Поднимите её в окне «Война».";
+
+pub fn color32(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
@@ -37,11 +54,19 @@ fn style(ctx: &egui::Context) {
         s.visuals.window_shadow = egui::Shadow::NONE;
         s.visuals.popup_shadow = egui::Shadow::NONE;
         s.visuals.selection.bg_fill = Color32::from_rgb(140, 100, 40);
+        // обычный текст светлее стандартного: мелкие подписи должны читаться
+        s.visuals.widgets.noninteractive.fg_stroke.color = Color32::from_gray(205);
+        s.visuals.weak_text_color = Some(Color32::from_gray(150));
         s.spacing.item_spacing = EVec2::new(8.0, 5.0);
+        s.interaction.selectable_labels = false; // иначе мышь выделяет надписи, как текст
+        // полоса прокрутки видна всегда: иначе непонятно, что список длиннее окна
+        s.spacing.scroll.floating_allocated_width = 10.0;
+        s.spacing.scroll.dormant_background_opacity = 0.4;
+        s.spacing.scroll.dormant_handle_opacity = 0.6;
     });
 }
 
-fn country_chip(ui: &mut egui::Ui, world: &World, c: CountryId) {
+pub fn country_chip(ui: &mut egui::Ui, world: &World, c: CountryId) {
     let (rect, _) = ui.allocate_exact_size(EVec2::new(14.0, 14.0), egui::Sense::hover());
     ui.painter()
         .rect_filled(rect, 0.0, color32(world.countries[c].color));
@@ -53,7 +78,7 @@ fn country_chip(ui: &mut egui::Ui, world: &World, c: CountryId) {
     );
 }
 
-fn bar(ui: &mut egui::Ui, frac: f32, text: String) {
+pub fn bar(ui: &mut egui::Ui, frac: f32, text: String) {
     ui.add(
         egui::ProgressBar::new(frac.clamp(0.0, 1.0))
             .text(text)
@@ -66,27 +91,28 @@ pub fn draw(
     mut contexts: EguiContexts,
     mut game: ResMut<Game>,
     mut styled: Local<bool>,
-    camera: Single<(&Camera, &GlobalTransform, &Projection), With<MainCamera>>,
+    mut label_cache: Local<LabelCache>,
+    camera: Single<(&Transform, &Projection), With<MainCamera>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     if !*styled {
         style(ctx);
         *styled = true;
     }
-    let (cam, cam_tf, projection) = *camera;
+    let (camera, projection) = *camera;
     let scale = match projection {
         Projection::Orthographic(o) => o.scale,
         _ => 1.0,
     };
     let game = &mut *game;
 
-    map_labels(ctx, game, cam, cam_tf, scale);
+    crate::labels::draw(ctx, game, &mut label_cache, camera, scale);
 
     match game.screen {
         Screen::ChooseCountry => choose_country(ctx, game),
         Screen::Playing => {
             top_bar(ctx, game);
-            province_window(ctx, game);
+            crate::region_panel::draw(ctx, game);
             country_window(ctx, game);
             construction_window(ctx, game);
             production_window(ctx, game);
@@ -97,149 +123,20 @@ pub fn draw(
     }
     if let Some((text, _)) = &game.toast {
         egui::Area::new("toast".into())
+            .order(egui::Order::Foreground) // поверх окон, иначе сообщение не видно
             .anchor(Align2::CENTER_BOTTOM, [0.0, -150.0])
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(Color32::from_rgb(120, 40, 30))
+                    .fill(Color32::from_rgb(58, 48, 26))
+                    .stroke(Stroke::new(2.0, GOLD))
                     .inner_margin(8.0)
                     .show(ui, |ui| {
-                        ui.label(RichText::new(text).color(Color32::WHITE).size(15.0));
+                        let text = RichText::new(text).color(Color32::WHITE).size(15.0);
+                        ui.add(egui::Label::new(text).extend());
                     });
             });
     }
     Ok(())
-}
-
-/// Подписи на карте: дивизии в провинциях и названия стран.
-fn map_labels(
-    ctx: &egui::Context,
-    game: &Game,
-    cam: &Camera,
-    cam_tf: &GlobalTransform,
-    scale: f32,
-) {
-    let world = &game.world;
-    let painter = ctx.layer_painter(egui::LayerId::background());
-    let to_screen = |x: f32, y: f32| -> Option<egui::Pos2> {
-        let p = cell_to_world(world, x, y);
-        cam.world_to_viewport(cam_tf, p.extend(0.0))
-            .ok()
-            .map(|v| egui::pos2(v.x, v.y))
-    };
-    let cell_px = crate::map_view::CELL / scale; // сколько точек экрана на одну клетку
-
-    // названия стран
-    if game.map_mode == MapMode::Political || cell_px < 6.0 {
-        // подписываем каждый связный кусок суши страны: кусок со столицей всегда,
-        // остальные (колонии, захваченное) только если они крупные
-        let n = world.provinces.len();
-        let mut seen = vec![false; n];
-        let mut parts: Vec<(CountryId, f32, f32, f32, bool)> = Vec::new();
-        for start in 0..n {
-            if seen[start] {
-                continue;
-            }
-            let c = world.provinces[start].controller;
-            let (mut sx, mut sy, mut cells) = (0.0f32, 0.0f32, 0.0f32);
-            let mut has_capital = false;
-            let mut stack = vec![start];
-            seen[start] = true;
-            while let Some(p) = stack.pop() {
-                let def = &world.map.provinces[p];
-                let w = def.cells as f32;
-                sx += def.label.0 as f32 * w;
-                sy += def.label.1 as f32 * w;
-                cells += w;
-                has_capital |= world.countries[c].capital == p;
-                for &q in &def.land_neighbors {
-                    if !seen[q] && world.provinces[q].controller == c {
-                        seen[q] = true;
-                        stack.push(q);
-                    }
-                }
-            }
-            parts.push((c, sx / cells, sy / cells, cells, has_capital));
-        }
-        for (c, x, y, cells, has_capital) in parts {
-            let country = &world.countries[c];
-            if !country.alive || (!has_capital && cells < 350.0) {
-                continue;
-            }
-            let size = (cells.sqrt() * cell_px * 0.16).clamp(9.0, 34.0);
-            if size < 10.0 && cells < 400.0 {
-                continue;
-            }
-            if let Some(pos) = to_screen(x, y) {
-                let text = country.name.to_uppercase();
-                let font = egui::FontId::proportional(size);
-                painter.text(
-                    pos + EVec2::new(1.5, 1.5),
-                    Align2::CENTER_CENTER,
-                    &text,
-                    font.clone(),
-                    Color32::from_black_alpha(170),
-                );
-                painter.text(
-                    pos,
-                    Align2::CENTER_CENTER,
-                    &text,
-                    font,
-                    Color32::from_white_alpha(225),
-                );
-            }
-        }
-    }
-
-    // дивизии числом внутри провинций
-    if cell_px >= 3.5 {
-        for (i, p) in world.provinces.iter().enumerate() {
-            let divisions = p.garrison
-                + world
-                    .battles
-                    .iter()
-                    .filter(|b| b.from == i && b.attacker == p.controller)
-                    .map(|b| {
-                        let a = &world.countries[b.attacker];
-                        let count = world
-                            .battles
-                            .iter()
-                            .filter(|x| x.attacker == b.attacker)
-                            .count()
-                            .max(1);
-                        a.army() * a.offensive / count as f32
-                    })
-                    .sum::<f32>();
-            if divisions < 0.5 {
-                continue;
-            }
-            let def = &world.map.provinces[i];
-            let Some(pos) = to_screen(def.label.0 as f32, def.label.1 as f32) else {
-                continue;
-            };
-            let text = format!("{}", divisions.round() as i64);
-            let font = egui::FontId::monospace(11.0);
-            let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
-            let rect = egui::Rect::from_center_size(pos, galley.size() + EVec2::new(6.0, 2.0));
-            let color = color32(world.countries[p.controller].color);
-            painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 20, 24));
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.0, color), egui::StrokeKind::Inside);
-            painter.galley(rect.min + EVec2::new(3.0, 1.0), galley, Color32::WHITE);
-        }
-        // бои: красная метка в атакуемой провинции
-        for b in &world.battles {
-            let def = &world.map.provinces[b.target];
-            if let Some(pos) = to_screen(def.label.0 as f32, def.label.1 as f32 - 2.5) {
-                let r = egui::Rect::from_center_size(pos, EVec2::splat(7.0));
-                painter.rect_filled(r, 0.0, Color32::from_rgb(220, 40, 30));
-                painter.rect_stroke(
-                    r,
-                    0.0,
-                    Stroke::new(1.0, Color32::BLACK),
-                    egui::StrokeKind::Outside,
-                );
-            }
-        }
-    }
 }
 
 fn choose_country(ctx: &egui::Context, game: &mut Game) {
@@ -247,7 +144,7 @@ fn choose_country(ctx: &egui::Context, game: &mut Game) {
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .collapsible(false)
         .resizable(false)
-        .default_width(620.0)
+        .default_width(680.0)
         .show(ctx, |ui| {
             ui.label(
                 RichText::new("1 января 1936 года. Выберите страну.")
@@ -274,6 +171,7 @@ fn choose_country(ctx: &egui::Context, game: &mut Game) {
                             ui.label("");
                             ui.label(RichText::new("Страна").strong());
                             ui.label(RichText::new("Правитель").strong());
+                            ui.label(RichText::new("Области").strong());
                             ui.label(RichText::new("Заводы гражд./воен.").strong());
                             ui.label(RichText::new("Дивизии").strong());
                             ui.label("");
@@ -283,6 +181,7 @@ fn choose_country(ctx: &egui::Context, game: &mut Game) {
                                 country_chip(ui, world, c);
                                 ui.label(&country.name);
                                 ui.label(&country.leader);
+                                ui.label(world.area_count(c).to_string());
                                 ui.label(format!(
                                     "{:.0} / {:.0}",
                                     world.civilian_factories(c),
@@ -319,182 +218,114 @@ fn top_bar(ctx: &egui::Context, game: &mut Game) {
                 .show(ui, |ui| {
                     ui.set_width(width - 24.0);
                     ui.horizontal(|ui| {
-                        let world = &game.world;
-                        let country = &world.countries[me];
-                        country_chip(ui, world, me);
+                        country_chip(ui, &game.world, me);
+                        let country = &game.world.countries[me];
                         if ui
                             .link(RichText::new(&country.name).strong().size(16.0))
+                            .on_hover_text(format!("{}. Страница страны", country.leader))
                             .clicked()
                         {
                             game.country_window = Some(me);
                         }
-                        ui.label(RichText::new(&country.leader).weak());
                         ui.separator();
-                        ui.label(RichText::new(world.date.text()).size(17.0).color(GOLD));
-                        ui.label(format!("({})", world.date.season().name()));
-                        ui.separator();
-                        let pause_text = if game.paused {
-                            "▶ Пуск"
-                        } else {
-                            "⏸ Пауза"
-                        };
-                        if ui.button(pause_text).on_hover_text("Пробел").clicked() {
-                            game.paused = !game.paused;
-                        }
-                        for s in 1..=5 {
-                            if ui
-                                .selectable_label(game.speed == s, format!("{s}"))
-                                .on_hover_text("Скорость (клавиши 1–5)")
-                                .clicked()
-                            {
-                                game.speed = s;
-                            }
-                        }
+                        time_controls(ui, game);
                         ui.separator();
                         let world = &game.world;
                         let country = &world.countries[me];
                         ui.label(format!(
-                            "Гражд. заводы: {:.0}",
-                            world.civilian_factories(me)
-                        ));
-                        ui.label(format!("Воен. заводы: {:.0}", world.military_factories(me)));
+                            "Заводы: {:.0} / {:.0}",
+                            world.civilian_factories(me),
+                            world.military_factories(me)
+                        ))
+                        .on_hover_text("Гражданские / военные");
                         ui.label(format!("Дивизии: {:.0}", country.army()));
                         ui.label(format!("Живая сила: {:.0} тыс.", country.manpower));
                         ui.separator();
-                        if ui
-                            .selectable_label(game.show_construction, "Стройка")
-                            .clicked()
-                        {
-                            game.show_construction = !game.show_construction;
-                        }
-                        if ui
-                            .selectable_label(game.show_production, "Производство")
-                            .clicked()
-                        {
-                            game.show_production = !game.show_production;
-                        }
-                        let modes = [MapMode::Political, MapMode::Terrain, MapMode::Industry];
-                        egui::ComboBox::from_id_salt("mapmode")
-                            .selected_text(format!("Карта: {}", game.map_mode.name()))
-                            .show_ui(ui, |ui| {
-                                for m in modes {
-                                    if ui
-                                        .selectable_value(&mut game.map_mode, m, m.name())
-                                        .clicked()
-                                    {
-                                        game.dirty = true;
-                                    }
-                                }
-                            });
+                        ui.toggle_value(&mut game.show_construction, "Стройка");
+                        ui.toggle_value(&mut game.show_production, "Производство");
+                        ui.separator();
+                        map_mode_picker(ui, game);
                     });
                 });
         });
 }
 
-fn province_window(ctx: &egui::Context, game: &mut Game) {
-    let Some(p) = game.selected else { return };
-    let me = game.world.player;
-    let mut open = true;
-    let mut build: Option<BuildKind> = None;
-    let def = game.world.map.provinces[p].clone();
-    egui::Window::new(format!("{} ", def.name))
-        .id("province".into())
-        .open(&mut open)
-        .anchor(Align2::LEFT_TOP, [10.0, 60.0])
-        .resizable(false)
-        .collapsible(false)
-        .default_width(300.0)
-        .show(ctx, |ui| {
-            let world = &game.world;
-            let prov = &world.provinces[p];
-            ui.horizontal(|ui| {
-                country_chip(ui, world, prov.controller);
-                ui.label(format!(
-                    "Контроль: {}",
-                    world.countries[prov.controller].name
-                ));
-            });
-            if prov.occupied() {
-                ui.label(
-                    RichText::new(format!(
-                        "Оккупирована. Законный владелец: {}",
-                        world.countries[prov.owner].name
-                    ))
-                    .color(Color32::from_rgb(230, 120, 90)),
-                );
-            }
-            ui.separator();
-            ui.label(RichText::new("Область (экономика)").strong().color(GOLD));
-            ui.label(format!("Население: {:.1} млн", def.population));
-            ui.label(format!("Гражданские заводы: {}", prov.civilian));
-            ui.label(format!("Военные заводы: {}", prov.military));
-            ui.label(format!(
-                "Места под заводы: {} из {}",
-                world.used_slots(p),
-                world.slots(p)
-            ));
-            ui.separator();
-            ui.label(RichText::new("Провинция (тактика)").strong().color(GOLD));
-            ui.label(format!("Рельеф: {}", def.terrain.name()));
-            ui.label(format!("Укрепления: {} из {}", prov.fort, sim::MAX_FORT));
-            ui.label(format!("Дивизии здесь: {:.1}", prov.garrison));
-            if def.capital && world.countries[prov.owner].capital == p {
-                ui.label("Столица. Если её взять, страна капитулирует.");
-            }
-            for b in world.battles.iter().filter(|b| b.target == p) {
-                ui.label(
-                    RichText::new(format!(
-                        "Идёт бой! Наступает: {}",
-                        world.countries[b.attacker].name
-                    ))
-                    .color(Color32::from_rgb(240, 90, 70)),
-                );
-                bar(ui, b.progress, format!("{:.0}%", b.progress * 100.0));
-            }
-            if Some(prov.controller) == me {
-                ui.separator();
-                ui.label(RichText::new("Построить здесь").strong());
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Гражданский завод").clicked() {
-                        build = Some(BuildKind::CivilianFactory);
-                    }
-                    if ui.button("Военный завод").clicked() {
-                        build = Some(BuildKind::MilitaryFactory);
-                    }
-                    if ui.button("Укрепление").clicked() {
-                        build = Some(BuildKind::Fort);
-                    }
-                });
-            }
-        });
-    if let (Some(kind), Some(me)) = (build, me) {
-        match game.world.queue_build(me, kind, p) {
-            Ok(()) => {
-                game.toast(format!("{}: добавлено в очередь стройки", kind.name()));
-                game.show_construction = true;
-            }
-            Err(e) => game.toast(e),
+/// Дата, пауза и скорость.
+fn time_controls(ui: &mut egui::Ui, game: &mut Game) {
+    let date = game.world.date;
+    ui.label(RichText::new(date.text()).size(17.0).color(GOLD));
+    ui.label(format!("({})", date.season().name()));
+    let pause_text = if game.paused {
+        "▶ Пуск"
+    } else {
+        "⏸ Пауза"
+    };
+    if ui.button(pause_text).on_hover_text("Пробел").clicked() {
+        game.paused = !game.paused;
+    }
+    for s in 1..=5 {
+        if ui
+            .selectable_label(game.speed == s, format!("{s}"))
+            .on_hover_text("Скорость (клавиши 1–5)")
+            .clicked()
+        {
+            game.speed = s;
         }
     }
-    if !open {
-        game.selected = None;
-        game.dirty = true;
+}
+
+/// Выбор режима карты, а для карты ресурсов ещё и самого ресурса.
+fn map_mode_picker(ui: &mut egui::Ui, game: &mut Game) {
+    egui::ComboBox::from_id_salt("mapmode")
+        .width(130.0)
+        .selected_text(format!("Карта: {}", game.map_mode.name()))
+        .show_ui(ui, |ui| {
+            for m in MapMode::ALL {
+                if ui
+                    .selectable_value(&mut game.map_mode, m, m.name())
+                    .clicked()
+                {
+                    game.dirty = true;
+                }
+            }
+        });
+    if game.map_mode != MapMode::Resources {
+        return;
     }
+    egui::ComboBox::from_id_salt("resource")
+        .width(110.0)
+        .selected_text(game.resource.name())
+        .show_ui(ui, |ui| {
+            for r in Resource::ALL {
+                if ui
+                    .selectable_value(&mut game.resource, r, r.name())
+                    .clicked()
+                {
+                    game.dirty = true;
+                }
+            }
+        });
+}
+
+/// Что игрок нажал на странице страны.
+enum CountryAction {
+    SetMode(EconomyMode),
+    DeclareWar,
+    OfferPeace,
 }
 
 fn country_window(ctx: &egui::Context, game: &mut Game) {
     let Some(c) = game.country_window else { return };
     let Some(me) = game.world.player else { return };
     let mut open = true;
-    let mut action: Option<&str> = None;
-    let mut new_mode: Option<EconomyMode> = None;
+    let mut action: Option<CountryAction> = None;
     egui::Window::new(game.world.countries[c].name.clone())
         .id("country".into())
         .open(&mut open)
-        .anchor(Align2::RIGHT_TOP, [-10.0, 60.0])
+        .anchor(Align2::LEFT_TOP, [LEFT, TOP])
         .resizable(false)
         .collapsible(false)
-        .default_width(320.0)
+        .default_width(340.0)
         .show(ctx, |ui| {
             let world = &game.world;
             let country = &world.countries[c];
@@ -503,24 +334,10 @@ fn country_window(ctx: &egui::Context, game: &mut Game) {
                 ui.label(format!("Правитель: {}", country.leader));
             });
             if !country.alive {
-                ui.label(
-                    RichText::new("Страна капитулировала.").color(Color32::from_rgb(230, 120, 90)),
-                );
+                ui.label(RichText::new("Страна капитулировала.").color(ALARM));
                 return;
             }
-            ui.label(format!("Провинций: {}", world.province_count(c)));
-            ui.label(format!("Население: {:.1} млн", world.population(c)));
-            ui.label(format!(
-                "Заводы: гражданских {:.0}, военных {:.0}",
-                world.civilian_factories(c),
-                world.military_factories(c)
-            ));
-            ui.label(format!(
-                "Армия: {:.0} дивизий (танковых {:.0})",
-                country.army(),
-                country.armor
-            ));
-            ui.label(format!("Экономика: {}", country.mode.name()));
+            country_facts(ui, world, c);
             let enemies = world.enemies(c);
             if enemies.is_empty() {
                 ui.label("Ни с кем не воюет.");
@@ -529,60 +346,42 @@ fn country_window(ctx: &egui::Context, game: &mut Game) {
                     .iter()
                     .map(|&e| world.countries[e].name.as_str())
                     .collect();
-                ui.label(
-                    RichText::new(format!("Воюет с: {}", names.join(", ")))
-                        .color(Color32::from_rgb(240, 110, 80)),
-                );
+                ui.label(RichText::new(format!("Воюет с: {}", names.join(", "))).color(ALARM));
             }
             ui.separator();
             if c == me {
-                ui.label(RichText::new("Курс экономики").strong().color(GOLD));
-                if let Some((target, days)) = country.mode_target {
-                    ui.label(format!("Переход: {} (ещё {days} дн.)", target.name()));
-                }
-                for m in EconomyMode::ALL {
-                    let current = country.mode == m;
-                    let text = format!(
-                        "{}  (техника ×{:.2}, стройка ×{:.2}, призыв {:.1}%/год)",
-                        m.name(),
-                        m.military_output(),
-                        m.construction_speed(),
-                        m.manpower_per_year() * 100.0
-                    );
-                    if ui.radio(current, text).clicked() {
-                        new_mode = Some(m);
-                    }
-                }
-                ui.label(RichText::new("Повышение идёт 45 дней, понижение 15.").weak());
+                action = economy_choice(ui, world, me).map(CountryAction::SetMode);
             } else if world.at_war(me, c) {
-                if ui.button("Предложить белый мир").clicked() {
-                    action = Some("peace");
+                // второй щелчок двойного попадает уже в эту кнопку: его не считаем
+                let button = ui.button("Предложить белый мир");
+                if button.clicked() && !button.double_clicked() {
+                    action = Some(CountryAction::OfferPeace);
                 }
             } else if world.countries[me].alive {
-                if ui
-                    .button(RichText::new("Объявить войну").color(Color32::from_rgb(255, 120, 100)))
-                    .clicked()
-                {
-                    action = Some("war");
+                let neighbor = world.neighbor_countries(me).contains(&c);
+                let why = "Общей границы нет: воевать можно только с соседями.";
+                let text = RichText::new("Объявить войну").color(Color32::from_rgb(255, 120, 100));
+                let button = ui
+                    .add_enabled(neighbor, egui::Button::new(text))
+                    .on_disabled_hover_text(why);
+                if button.clicked() && !button.double_clicked() {
+                    action = Some(CountryAction::DeclareWar);
                 }
-                if !world.neighbor_countries(me).contains(&c) {
-                    ui.label(
-                        RichText::new("Общей границы нет: воевать можно только с соседями.").weak(),
-                    );
+                if !neighbor {
+                    ui.label(RichText::new(why).weak());
                 }
             }
         });
-    if let Some(m) = new_mode {
-        game.world.set_mode(me, m);
-    }
     match action {
-        Some("war") => {
-            if game.world.declare_war(me, c).is_ok() {
-                game.toast(format!("Война: {}", game.world.countries[c].name));
-                game.dirty = true;
+        Some(CountryAction::SetMode(mode)) => game.world.set_mode(me, mode),
+        Some(CountryAction::DeclareWar) => {
+            match game.world.declare_war(me, c) {
+                Ok(()) => game.toast(format!("Война: {}", game.world.countries[c].name)),
+                Err(e) => game.toast(e),
             }
+            game.dirty = true;
         }
-        Some("peace") => {
+        Some(CountryAction::OfferPeace) => {
             if game.world.offer_peace(me, c) {
                 game.toast("Мир заключён");
                 game.dirty = true;
@@ -590,10 +389,116 @@ fn country_window(ctx: &egui::Context, game: &mut Game) {
                 game.toast("Противник отказался от мира");
             }
         }
-        _ => {}
+        None => {}
     }
     if !open {
         game.country_window = None;
+    }
+}
+
+/// Главные числа страны: земля, люди, заводы, армия, ресурсы.
+fn country_facts(ui: &mut egui::Ui, world: &World, c: CountryId) {
+    let country = &world.countries[c];
+    let capital = match &world.map.provinces[country.capital].city {
+        Some(city) => city,
+        None => &world.map.area_of(country.capital).name,
+    };
+    egui::Grid::new("country_facts")
+        .num_columns(2)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            let mut row = |name: &str, value: String| {
+                ui.label(RichText::new(name).weak());
+                ui.label(value);
+                ui.end_row();
+            };
+            row("Столица", capital.clone());
+            row(
+                "Земля",
+                format!(
+                    "областей: {}, провинций: {}",
+                    world.area_count(c),
+                    world.province_count(c)
+                ),
+            );
+            row("Население", format!("{:.1} млн", world.population(c)));
+            row(
+                "Заводы",
+                format!(
+                    "гражданских {:.0}, военных {:.0}",
+                    world.civilian_factories(c),
+                    world.military_factories(c)
+                ),
+            );
+            row(
+                "Армия",
+                format!(
+                    "дивизий {:.0}, из них танковых {:.0}",
+                    country.army(),
+                    country.armor
+                ),
+            );
+            row("Живая сила", format!("{:.0} тыс.", country.manpower));
+            row("Экономика", country.mode.name().to_lowercase());
+        });
+    ui.separator();
+    ui.label(
+        RichText::new("Ресурсы страны (добыча)")
+            .strong()
+            .color(GOLD),
+    );
+    egui::Grid::new("country_resources")
+        .num_columns(4)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            for (i, r) in Resource::ALL.into_iter().enumerate() {
+                let total: u32 = world
+                    .areas
+                    .iter()
+                    .filter(|a| a.controller == c)
+                    .map(|a| a.resources[i] as u32)
+                    .sum();
+                ui.label(RichText::new(r.name()).weak());
+                ui.label(total.to_string());
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
+            }
+        });
+    ui.separator();
+}
+
+/// Выбор курса экономики своей страны. Возвращает курс, который выбрал игрок.
+fn economy_choice(ui: &mut egui::Ui, world: &World, me: CountryId) -> Option<EconomyMode> {
+    let country = &world.countries[me];
+    let mut chosen = None;
+    ui.label(RichText::new("Курс экономики").strong().color(GOLD));
+    if let Some((target, days)) = country.mode_target {
+        ui.label(format!("Переход: {} (ещё {days} дн.)", target.name()));
+    }
+    for m in EconomyMode::ALL {
+        let effect = format!(
+            "техника ×{:.2}, стройка ×{:.2}, призыв {:.1}% в год",
+            m.military_output(),
+            m.construction_speed(),
+            m.manpower_per_year() * 100.0
+        );
+        if ui.radio(country.mode == m, m.name()).clicked() {
+            chosen = Some(m);
+        }
+        ui.label(RichText::new(effect).weak().size(11.5));
+    }
+    ui.label(RichText::new("Повышение идёт 45 дней, понижение 15.").weak());
+    chosen
+}
+
+/// Где идёт стройка: область, а для укреплений ещё и провинция.
+fn build_place(world: &World, b: &Construction) -> String {
+    let area = &world.map.area_of(b.province).name;
+    if b.kind.for_province() {
+        format!("{area}, {}", world.map.province_title(b.province))
+    } else {
+        area.clone() // в имени уже бывает слово «область» или «бановина»
     }
 }
 
@@ -607,31 +512,53 @@ fn construction_window(ctx: &egui::Context, game: &mut Game) {
     let mut up = None;
     egui::Window::new("Стройка")
         .open(&mut open)
-        .default_pos([10.0, 420.0])
-        .default_width(420.0)
+        .default_pos([SECOND_COLUMN, TOP])
+        .default_width(400.0)
         .collapsible(false)
         .show(ctx, |ui| {
             let world = &game.world;
             let country = &world.countries[me];
             let total = world.civilian_factories(me);
-            let free = world.construction_factories(me);
+            let mut free = world.construction_factories(me);
             ui.label(format!(
                 "Гражданских заводов {total:.0}. Строят {free}, остальные делают товары для населения ({:.0}%).",
                 country.mode.consumer_share() * 100.0
             ));
-            ui.label(RichText::new("На одну стройку идёт не больше 10 заводов. Добавить стройку: кликните провинцию.").weak());
+            ui.label(RichText::new("Кликните провинцию, чтобы добавить стройку.").color(GOLD));
+            ui.label(
+                RichText::new(format!(
+                    "Одну стройку ведут не больше {MAX_FACTORIES_PER_PROJECT} заводов, верхние в очереди первыми."
+                ))
+                .weak(),
+            );
             ui.separator();
             if country.queue.is_empty() {
                 ui.label("Очередь пуста.");
             }
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            let speed = country.mode.construction_speed();
+            egui::ScrollArea::vertical().max_height(230.0).show(ui, |ui| {
                 for (i, b) in country.queue.iter().enumerate() {
+                    // заводы раздаются по очереди так же, как это делает мир каждый день
+                    let workers = free.min(MAX_FACTORIES_PER_PROJECT);
+                    free -= workers;
+                    let cost = world.build_cost(b.kind, b.province);
+                    let left = (cost - b.progress).max(0.0);
+                    let status = if workers == 0 {
+                        "ждёт свободных заводов".to_string()
+                    } else {
+                        let days = (left / (workers as f32 * speed)).ceil();
+                        format!("заводов: {workers}, ещё {days:.0} дн.")
+                    };
                     ui.horizontal(|ui| {
-                        ui.label(format!("{}. {} — {}", i + 1, b.kind.name(), world.map.provinces[b.province].name));
+                        ui.label(RichText::new(format!("{}. {}", i + 1, b.kind.name())).strong());
+                        ui.label(build_place(world, b));
                     });
                     ui.horizontal(|ui| {
-                        let frac = b.progress / b.kind.cost();
-                        bar(ui, frac, format!("{:.0}%  заводов: {}", frac * 100.0, b.assigned));
+                        let done = b.progress / cost;
+                        bar(ui, done, format!("{:.0}%, {status}", done * 100.0));
+                        ui.label(RichText::new(format!("цена {cost:.0}")).weak()).on_hover_text(
+                            "Сколько дней работы одного завода нужно на стройку. В горах и болотах дороже, с хорошими дорогами дешевле.",
+                        );
                         if i > 0 && ui.small_button("выше").on_hover_text("Поднять в очереди").clicked() {
                             up = Some(i);
                         }
@@ -665,8 +592,8 @@ fn production_window(ctx: &egui::Context, game: &mut Game) {
     let mut add = false;
     egui::Window::new("Производство")
         .open(&mut open)
-        .default_pos([460.0, 420.0])
-        .default_width(430.0)
+        .default_pos([SECOND_COLUMN, SECOND_ROW])
+        .default_width(400.0)
         .collapsible(false)
         .show(ctx, |ui| {
             let world = &game.world;
@@ -679,6 +606,7 @@ fn production_window(ctx: &egui::Context, game: &mut Game) {
             ));
             ui.label(RichText::new("Линия набирает опыт, пока выпускает одно и то же. Смена техники теряет опыт.").weak());
             ui.separator();
+            egui::ScrollArea::vertical().max_height(230.0).show(ui, |ui| {
             for (i, line) in country.lines.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(format!("Линия {}:", i + 1));
@@ -715,6 +643,7 @@ fn production_window(ctx: &egui::Context, game: &mut Game) {
                 );
                 ui.separator();
             }
+            });
             if ui.button("+ Новая линия").clicked() {
                 add = true;
             }
@@ -736,72 +665,227 @@ fn production_window(ctx: &egui::Context, game: &mut Game) {
     }
 }
 
+/// Сколько областей и провинций страны `owner` держит страна `holder`.
+fn taken(world: &World, owner: CountryId, holder: CountryId) -> (usize, usize) {
+    let areas = world
+        .areas
+        .iter()
+        .filter(|a| a.owner == owner && a.controller == holder)
+        .count();
+    let provinces = (0..world.provinces.len())
+        .filter(|&p| world.provinces[p].controller == holder && world.owner_of(p) == owner)
+        .count();
+    (areas, provinces)
+}
+
+/// Враг: его армия и кто чью землю занял.
+fn enemy_row(ui: &mut egui::Ui, world: &World, me: CountryId, e: CountryId) {
+    let enemy = &world.countries[e];
+    ui.horizontal(|ui| {
+        country_chip(ui, world, e);
+        ui.label(RichText::new(&enemy.name).strong());
+        ui.label(format!("дивизий: {:.0}", enemy.army()));
+    });
+    let (areas, provinces) = taken(world, e, me);
+    ui.label(format!(
+        "Мы заняли: областей {areas}, провинций {provinces}"
+    ));
+    let (areas, provinces) = taken(world, me, e);
+    ui.label(format!(
+        "Заняли у нас: областей {areas}, провинций {provinces}"
+    ));
+}
+
+/// Самая плохая погода во вражеских провинциях, до которых мы можем дотянуться.
+fn front_weather(world: &World, me: CountryId, enemies: &[CountryId]) -> Option<Climate> {
+    (0..world.provinces.len())
+        .filter(|&p| enemies.contains(&world.provinces[p].controller))
+        .filter(|&p| {
+            let mut around = world.map.neighbors(p);
+            around.any(|(n, _)| world.provinces[n].controller == me)
+        })
+        .map(|p| Climate::at(&world.map, p, world.date))
+        .filter(|climate| climate.name.is_some())
+        .min_by(|a, b| a.speed.total_cmp(&b.speed))
+}
+
+/// Внизу справа: панель области растёт только до верха этого окна.
 fn war_panel(ctx: &egui::Context, game: &mut Game) {
     let Some(me) = game.world.player else { return };
     let enemies = game.world.enemies(me);
     if enemies.is_empty() || !game.world.countries[me].alive {
         return;
     }
+    let mut offensive = None;
+    let mut cancel_order = None;
+    let mut select = None;
     egui::Window::new("Война")
         .anchor(Align2::RIGHT_BOTTOM, [-10.0, -10.0])
         .resizable(false)
         .collapsible(true)
         .default_width(300.0)
         .show(ctx, |ui| {
-            for &e in &enemies {
-                ui.horizontal(|ui| {
-                    country_chip(ui, &game.world, e);
-                    ui.label(format!(
-                        "{}: {:.0} дивизий",
-                        game.world.countries[e].name,
-                        game.world.countries[e].army()
-                    ));
+            let world = &game.world;
+            let country = &world.countries[me];
+            egui::ScrollArea::vertical()
+                .id_salt("enemies")
+                .max_height(140.0)
+                .show(ui, |ui| {
+                    for &e in &enemies {
+                        enemy_row(ui, world, me, e);
+                    }
                 });
+            ui.separator();
+            if let Some(climate) = front_weather(world, me, &enemies) {
+                let mut text = format!(
+                    "Погода на фронте: {}. Наступление медленнее на {:.0}%",
+                    climate.name.unwrap_or_default(),
+                    (1.0 - climate.speed) * 100.0
+                );
+                if climate.losses > 1.0 {
+                    text += &format!(", потери больше на {:.0}%", (climate.losses - 1.0) * 100.0);
+                }
+                ui.label(RichText::new(text + ".").color(ALARM));
             }
-            let mut share = game.world.countries[me].offensive * 100.0;
             ui.label("Доля сил в наступлении:");
-            if ui
-                .add(egui::Slider::new(&mut share, 0.0..=100.0).suffix("%"))
-                .changed()
-            {
-                game.world.set_offensive(me, share / 100.0);
+            let mut share = country.offensive * 100.0;
+            let slider = egui::Slider::new(&mut share, 0.0..=100.0)
+                .suffix("%")
+                .fixed_decimals(0);
+            if ui.add(slider).changed() {
+                offensive = Some(share / 100.0);
             }
-            let mine = game
-                .world
-                .battles
+            let battles = &world.battles;
+            let mine = battles.iter().filter(|b| b.attacker == me).count();
+            let theirs = battles
                 .iter()
-                .filter(|b| b.attacker == me)
-                .count();
-            let theirs = game
-                .world
-                .battles
-                .iter()
-                .filter(|b| game.world.provinces[b.target].controller == me)
+                .filter(|b| world.provinces[b.target].controller == me)
                 .count();
             ui.label(format!(
-                "Наступаем на {mine} участках, враг давит на {theirs}."
+                "Наши удары: {mine}, удары врага: {theirs}. Остальные войска держат границу."
             ));
-            ui.label(RichText::new("Остальные войска сами встают в оборону на границе.").weak());
-        });
-}
-
-fn news_panel(ctx: &egui::Context, game: &mut Game) {
-    egui::Area::new("news".into())
-        .anchor(Align2::LEFT_BOTTOM, [10.0, -10.0])
-        .show(ctx, |ui| {
-            egui::Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(20, 22, 28, 220))
-                .inner_margin(8.0)
+            ui.separator();
+            ui.label(RichText::new("Приказы атаковать").strong().color(GOLD));
+            if country.attack_orders.is_empty() {
+                ui.label(RichText::new("Приказов нет: войска сами выбирают, где легче.").weak());
+            } else if country.offensive < 0.01 {
+                ui.label(RichText::new(NO_OFFENSIVE).color(ALARM));
+            }
+            egui::ScrollArea::vertical()
+                .max_height(110.0)
                 .show(ui, |ui| {
-                    ui.set_max_width(460.0);
-                    ui.label(RichText::new("Новости").strong().color(GOLD));
-                    for n in game.world.news.iter().rev().take(5) {
-                        ui.label(
-                            RichText::new(format!("{} — {}", n.date.text(), n.text)).size(12.5),
-                        );
+                    for &p in &country.attack_orders {
+                        ui.horizontal(|ui| {
+                            if ui.small_button("отменить").clicked() {
+                                cancel_order = Some(p);
+                            }
+                            let place = format!(
+                                "{}, {}",
+                                world.map.area_of(p).name,
+                                world.map.province_title(p)
+                            );
+                            if ui.link(place).on_hover_text("Показать на карте").clicked()
+                            {
+                                select = Some(p);
+                            }
+                            let battle = battles.iter().find(|b| b.attacker == me && b.target == p);
+                            ui.label(match battle {
+                                Some(b) => {
+                                    let done = b.progress + b.rate * game.day_fraction();
+                                    format!("{:.0}%", done.min(1.0) * 100.0)
+                                }
+                                None => "ждёт".to_string(),
+                            });
+                        });
                     }
                 });
         });
+    if let Some(share) = offensive {
+        game.world.set_offensive(me, share);
+    }
+    if let Some(p) = cancel_order {
+        if let Err(e) = game.world.toggle_attack_order(me, p) {
+            game.toast(e);
+        }
+        game.dirty = true;
+    }
+    if let Some(p) = select {
+        game.selected = Some(p);
+        game.dirty = true;
+    }
+}
+
+/// Новости в левом нижнем углу, над ними легенда карты.
+fn news_panel(ctx: &egui::Context, game: &mut Game) {
+    egui::Area::new("news".into())
+        .anchor(Align2::LEFT_BOTTOM, [LEFT, -10.0])
+        .show(ctx, |ui| {
+            let frame = egui::Frame::new()
+                .fill(Color32::from_rgb(20, 22, 28))
+                .inner_margin(8.0);
+            if !matches!(game.map_mode, MapMode::Political | MapMode::Areas) {
+                frame.show(ui, |ui| legend(ui, game));
+            }
+            frame.show(ui, |ui| {
+                ui.set_max_width(560.0); // новость влезает в строку и не лезет на страницу страны
+                ui.label(RichText::new("Новости").strong().color(GOLD));
+                for n in game.world.news.iter().rev().take(5) {
+                    ui.label(RichText::new(format!("{}: {}", n.date.text(), n.text)).size(12.5));
+                }
+            });
+        });
+}
+
+/// Квадрат цвета в легенде карты.
+fn swatch(ui: &mut egui::Ui, color: [u8; 3]) {
+    let (rect, _) = ui.allocate_exact_size(EVec2::splat(12.0), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, color32(color));
+}
+
+/// Полоса цветов от `from` до `to` с подписями по краям.
+fn color_scale(ui: &mut egui::Ui, from: &str, colors: impl Iterator<Item = [u8; 3]>, to: &str) {
+    ui.horizontal(|ui| {
+        ui.label(from);
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for color in colors {
+            swatch(ui, color);
+        }
+        ui.add_space(8.0);
+        ui.label(to);
+    });
+}
+
+/// Что значат цвета карты в нынешнем режиме.
+fn legend(ui: &mut egui::Ui, game: &Game) {
+    let title = |ui: &mut egui::Ui, text: String| {
+        ui.label(RichText::new(text).strong().color(GOLD));
+    };
+    match game.map_mode {
+        MapMode::Political | MapMode::Areas => {}
+        MapMode::Terrain => {
+            title(ui, "Рельеф".into());
+            ui.horizontal(|ui| {
+                for t in Terrain::ALL {
+                    swatch(ui, terrain_color(t));
+                    ui.label(t.name());
+                }
+            });
+        }
+        MapMode::Industry => {
+            title(ui, "Заводы в области".into());
+            color_scale(ui, "0", (0..=12).map(industry_color), "12 и больше");
+        }
+        MapMode::Resources => {
+            title(ui, format!("Добыча: {}", game.resource.name()));
+            let colors = (0..=10).map(|n| resource_color(game.resource, n));
+            color_scale(ui, "нет", colors, "10");
+        }
+        MapMode::Infrastructure => {
+            title(ui, "Дороги и порты области".into());
+            let colors = (0..=MAX_INFRASTRUCTURE).map(infrastructure_color);
+            color_scale(ui, "0", colors, &MAX_INFRASTRUCTURE.to_string());
+        }
+    }
 }
 
 fn newspaper(ctx: &egui::Context, game: &mut Game) {
