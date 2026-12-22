@@ -13,9 +13,9 @@ use egui::{Color32, FontId, Pos2, Rect, Stroke, StrokeKind, Vec2 as EVec2};
 use sim::{AreaId, CountryId, ProvinceId, World};
 
 use crate::Game;
+use crate::kit::color32;
 use crate::map_paint::Zoom;
 use crate::map_view::{CELL, cell_to_world};
-use crate::ui::color32;
 
 /// Кусок страны без столицы подписываем, только если в нём столько клеток.
 const BIG_PART: f32 = 3150.0;

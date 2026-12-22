@@ -9,6 +9,7 @@ use bevy::window::PrimaryWindow;
 use bevy_egui::input::EguiWantsInput;
 use sim::{ProvinceId, World};
 
+use crate::dock::Dock;
 use crate::map_paint::{MapPainter, View, Zoom};
 use crate::{Game, Screen};
 
@@ -240,18 +241,29 @@ pub fn camera_input(
     if buttons.just_pressed(MouseButton::Right)
         && let Some(p) = under_cursor
     {
-        game.country_window = Some(game.world.provinces[p].controller);
+        game.dock = Some(Dock::Country(game.world.provinces[p].controller));
     }
     // пока карту тащат, подсказка не нужна
     game.hovered = under_cursor.filter(|_| !control.dragging);
 }
 
-/// Пробел, скорости 1-5 и Esc.
+/// Пробел, скорости 1-5, вкладки Z, X, C и Esc.
 fn keyboard(game: &mut Game, keys: &ButtonInput<KeyCode>) {
     if game.screen == Screen::Playing {
         // пока открыта газета, время стоит
         if keys.just_pressed(KeyCode::Space) && game.world.newspaper.is_none() {
             game.paused = !game.paused;
+        }
+        if let Some(me) = game.world.player {
+            for (key, tab) in [
+                (KeyCode::KeyZ, Dock::Country(me)),
+                (KeyCode::KeyX, Dock::Construction),
+                (KeyCode::KeyC, Dock::Production),
+            ] {
+                if keys.just_pressed(key) {
+                    game.toggle_dock(tab);
+                }
+            }
         }
         let speed_keys = [
             KeyCode::Digit1,
@@ -280,9 +292,7 @@ fn keyboard(game: &mut Game, keys: &ButtonInput<KeyCode>) {
             return;
         }
         game.selected = None;
-        game.country_window = None;
-        game.show_construction = false;
-        game.show_production = false;
+        game.dock = None;
     }
 }
 

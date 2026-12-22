@@ -1,16 +1,29 @@
 //! Пиксельная стратегия 1936: окно игры.
 //! Логика мира живёт в крейте `sim`, здесь только экран, мышь и панели.
 
+mod construction;
+mod country;
+mod dock;
+mod kit;
 mod labels;
 mod map_paint;
+mod map_tip;
 mod map_view;
+mod news;
+mod newspaper;
+mod production;
 mod region_panel;
+mod start_screen;
+mod top_bar;
 mod ui;
+mod war_panel;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
-use sim::{CountryId, ProvinceId, World};
+use sim::{ProvinceId, World};
+
+use crate::dock::Dock;
 
 /// Сколько секунд реального времени длится игровой день на скоростях 1–5.
 /// Скорость 3: год за 20 минут, скорость 5: год за 10 минут (задача 1 в Linear).
@@ -79,9 +92,8 @@ pub struct Game {
     pub highlighted: Option<ProvinceId>,
     /// Какой ресурс показывает карта ресурсов.
     pub resource: sim::Resource,
-    pub country_window: Option<CountryId>,
-    pub show_construction: bool,
-    pub show_production: bool,
+    /// Какая вкладка открыта в окне слева.
+    pub dock: Option<Dock>,
     pub map_mode: MapMode,
     /// Короткое сообщение внизу экрана и сколько секунд его ещё показывать.
     pub toast: Option<(String, f32)>,
@@ -101,9 +113,7 @@ impl Game {
             hovered: None,
             highlighted: None,
             resource: sim::Resource::Coal,
-            country_window: None,
-            show_construction: false,
-            show_production: false,
+            dock: None,
             map_mode: MapMode::Political,
             toast: None,
             dirty: true,
@@ -114,6 +124,15 @@ impl Game {
     /// На паузе не меняется: фронт стоит там, где его остановили.
     pub fn day_fraction(&self) -> f32 {
         self.accum.clamp(0.0, 1.0)
+    }
+
+    /// Открывает вкладку слева, а повторное нажатие её закрывает.
+    pub fn toggle_dock(&mut self, tab: Dock) {
+        self.dock = if self.dock == Some(tab) {
+            None
+        } else {
+            Some(tab)
+        };
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {

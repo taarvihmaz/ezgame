@@ -1,4 +1,4 @@
-//! Панель «Область | Провинция» справа и подсказка при наведении (задача 18 в Linear).
+//! Панель «Область | Провинция» справа (задача 18 в Linear).
 //! Слева экономика области, справа всё, что нужно для войны за саму провинцию.
 
 use bevy_egui::egui;
@@ -9,8 +9,9 @@ use sim::{
     ProvinceId, Resource, Terrain, World,
 };
 
-use crate::ui::{GOLD, NO_OFFENSIVE, color32, country_chip};
-use crate::{Game, MapMode};
+use crate::Game;
+use crate::dock::Dock;
+use crate::kit::*;
 
 /// Ширина одной колонки и промежуток между колонками.
 const COLUMN: f32 = 270.0;
@@ -18,20 +19,9 @@ const GAP: f32 = 21.0;
 /// Место у правого края, чтобы полоса прокрутки не ложилась на числа.
 const SCROLL_BAR: f32 = 9.0;
 /// Ширина всей панели вместе с рамкой.
-const WIDTH: f32 = COLUMN * 2.0 + GAP + SCROLL_BAR + 14.0;
-/// Где начинается панель: сразу под верхней строкой.
-const TOP: f32 = 54.0;
+pub const WIDTH: f32 = COLUMN * 2.0 + GAP + SCROLL_BAR + 14.0;
 /// Сколько провинций видно в списке, пока он не начнёт прокручиваться.
 const LIST_ROWS: usize = 9;
-
-const RED: Color32 = Color32::from_rgb(240, 110, 80);
-const GREEN: Color32 = Color32::from_rgb(130, 200, 120);
-const LINE: Color32 = Color32::from_rgb(70, 68, 62);
-const EMPTY: Color32 = Color32::from_rgb(46, 48, 58);
-const CIVILIAN: Color32 = Color32::from_rgb(110, 165, 215);
-const MILITARY: Color32 = Color32::from_rgb(205, 105, 75);
-const QUEUED: Color32 = Color32::from_rgb(150, 130, 80);
-const FORT: Color32 = Color32::from_rgb(200, 190, 165);
 
 /// Что игрок нажал в панели. Выполняем после отрисовки, когда мир снова можно менять.
 enum Action {
@@ -59,7 +49,6 @@ pub fn draw(ctx: &egui::Context, game: &mut Game) {
         game.highlighted = out.highlight;
         game.dirty = true;
     }
-    hover_tip(ctx, game);
 }
 
 fn panel(ctx: &egui::Context, game: &mut Game, p: ProvinceId, out: &mut Output) {
@@ -111,8 +100,7 @@ fn bottom_limit(ctx: &egui::Context, game: &Game) -> f32 {
     if game.world.enemies(me).is_empty() || !game.world.countries[me].alive {
         return bottom;
     }
-    // egui узнаёт окно без своего id по его заголовку
-    let war_window = ctx.memory(|m| m.area_rect(egui::Id::new(Some("Война"))));
+    let war_window = ctx.memory(|m| m.area_rect(egui::Id::new(crate::war_panel::WINDOW)));
     match war_window {
         Some(rect) if rect.height() > 20.0 => rect.top() - 8.0,
         _ => bottom - 320.0,
@@ -146,11 +134,11 @@ fn apply(game: &mut Game, p: ProvinceId, action: Action) {
             game.selected = Some(q);
             game.dirty = true;
         }
-        Action::OpenCountry(c) => game.country_window = Some(c),
+        Action::OpenCountry(c) => game.dock = Some(Dock::Country(c)),
         Action::Build(kind) => match game.world.queue_build(me, kind, p) {
             Ok(()) => {
                 game.toast(format!("{}: добавлено в очередь стройки", kind.name()));
-                game.show_construction = true;
+                game.dock.get_or_insert(Dock::Construction);
             }
             Err(e) => game.toast(e),
         },
@@ -770,16 +758,6 @@ fn province_chips(ui: &mut Ui, world: &World, list: &[ProvinceId], out: &mut Out
     });
 }
 
-/// Короткое имя провинции: город или область с номером («Баден 2»).
-fn short_name(world: &World, p: ProvinceId) -> String {
-    if let Some(city) = &world.map.provinces[p].city {
-        return city.clone();
-    }
-    let area = world.map.area_of(p);
-    let number = area.provinces.iter().position(|&q| q == p).unwrap_or(0) + 1;
-    format!("{} {number}", area.name)
-}
-
 // ---------- стройка ----------
 
 /// Сколько таких строек уже стоит в очереди в этой области (укрепления: в провинции).
@@ -855,174 +833,4 @@ fn build_button(ui: &mut Ui, world: &World, kind: BuildKind, p: ProvinceId, out:
 
 fn wide(text: &str) -> Button<'_> {
     Button::new(text).min_size(Vec2::new(COLUMN, 22.0))
-}
-
-fn heading(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(GOLD).strong().size(14.0));
-}
-
-/// Подзаголовок с тонкой линией до края колонки.
-fn section(ui: &mut Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(text).color(GOLD));
-        let (rect, _) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-        ui.painter()
-            .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, LINE));
-    });
-}
-
-/// Строка «название ... значение»: подпись слева, значение у правого края.
-fn row(ui: &mut Ui, name: &str, value: impl Into<RichText>) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(name).weak());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(value.into());
-        });
-    })
-    .response
-}
-
-/// Строка с уровнем: подпись, квадратики и число. Первая часть это построенное.
-fn level_row(ui: &mut Ui, name: &str, parts: &[(u32, Color32)], max: u32) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(name).weak());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(format!("{} из {max}", parts[0].0));
-            pips(ui, parts, max);
-        });
-    })
-    .response
-}
-
-/// Мелкое пояснение, переносится на новую строку.
-fn note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).weak().size(12.0));
-}
-
-/// Ряд квадратиков: закрашенные по частям, остальные пустые.
-fn pips(ui: &mut Ui, parts: &[(u32, Color32)], total: u32) -> egui::Response {
-    let filled: u32 = parts.iter().map(|(n, _)| n).sum();
-    let count = total.max(filled);
-    let step = 13.0;
-    let size = Vec2::new(count as f32 * step - 3.0, 12.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let colors = parts
-        .iter()
-        .flat_map(|&(n, color)| std::iter::repeat_n(color, n as usize))
-        .chain(std::iter::repeat(EMPTY));
-    for (i, color) in colors.take(count as usize).enumerate() {
-        let corner = rect.min + Vec2::new(i as f32 * step, 1.0);
-        let pip = Rect::from_min_size(corner, Vec2::splat(10.0));
-        ui.painter().rect_filled(pip, 0.0, color);
-        ui.painter().rect_stroke(
-            pip,
-            0.0,
-            Stroke::new(1.0, Color32::from_black_alpha(140)),
-            egui::StrokeKind::Inside,
-        );
-    }
-    response
-}
-
-/// Множитель словами: 1.4 это «сильнее на 40%», 0.5 это «медленнее на 50%».
-fn change(factor: f32, more: &str, less: &str) -> String {
-    let percent = ((factor - 1.0) * 100.0).round();
-    if percent == 0.0 {
-        "как обычно".into()
-    } else if percent > 0.0 {
-        format!("{more} на {percent:.0}%")
-    } else {
-        format!("{less} на {:.0}%", -percent)
-    }
-}
-
-// ---------- подсказка при наведении на карту ----------
-
-fn hover_tip(ctx: &egui::Context, game: &Game) {
-    let world = &game.world;
-    if world.newspaper.is_some() {
-        return;
-    }
-    let (Some(p), Some(mouse)) = (game.hovered, ctx.pointer_hover_pos()) else {
-        return;
-    };
-    // у панели, у правого и нижнего края рамка открывается в другую сторону
-    let screen = ctx.content_rect();
-    let panel_width = if game.selected.is_some() { WIDTH } else { 0.0 };
-    let flip_x = mouse.x > screen.right() - panel_width - 260.0;
-    let flip_y = mouse.y > screen.bottom() - 150.0;
-    let pivot = match (flip_x, flip_y) {
-        (false, false) => Align2::LEFT_TOP,
-        (true, false) => Align2::RIGHT_TOP,
-        (false, true) => Align2::LEFT_BOTTOM,
-        (true, true) => Align2::RIGHT_BOTTOM,
-    };
-    let shift = Vec2::new(
-        if flip_x { -12.0 } else { 16.0 },
-        if flip_y { -8.0 } else { 16.0 },
-    );
-    egui::Area::new("map_tip".into())
-        .order(egui::Order::Tooltip)
-        .interactable(false)
-        .pivot(pivot)
-        .fixed_pos(mouse + shift)
-        .show(ctx, |ui| {
-            egui::Frame::new()
-                .fill(Color32::from_rgb(22, 24, 30))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(90, 84, 70)))
-                .inner_margin(egui::Margin::symmetric(8, 6))
-                .show(ui, |ui| tip_text(ui, game, p));
-        });
-}
-
-fn tip_text(ui: &mut Ui, game: &Game, p: ProvinceId) {
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-    ui.spacing_mut().item_spacing = Vec2::new(6.0, 2.0);
-    let world = &game.world;
-    let def = &world.map.provinces[p];
-    let prov = &world.provinces[p];
-    let area = &world.areas[def.area];
-    ui.horizontal(|ui| {
-        let name = &world.map.areas[def.area].name;
-        ui.label(RichText::new(name).color(GOLD).strong());
-        let place = match &def.city {
-            Some(city) => format!("город {city}"),
-            None => def.terrain.name().to_string(),
-        };
-        ui.label(place);
-    });
-    ui.horizontal(|ui| {
-        country_chip(ui, world, prov.controller);
-        ui.label(&world.countries[prov.controller].name);
-    });
-    if world.is_occupied(p) {
-        let owner = &world.countries[area.owner].name;
-        ui.label(RichText::new(format!("Занято, законный владелец: {owner}")).color(RED));
-    }
-    let mut army = format!("Дивизии: {:.1}", prov.garrison);
-    if prov.fort > 0 {
-        army += &format!(", укрепления: {} из {MAX_FORT}", prov.fort);
-    }
-    ui.label(army);
-    let extra = match game.map_mode {
-        MapMode::Resources => {
-            let i = Resource::ALL.iter().position(|&r| r == game.resource);
-            let amount = area.resources[i.unwrap_or(0)];
-            Some(format!("Добыча, {}: {amount} из 10", game.resource.name()))
-        }
-        MapMode::Infrastructure => Some(format!(
-            "Инфраструктура: {} из {MAX_INFRASTRUCTURE}",
-            area.infrastructure
-        )),
-        MapMode::Industry => Some(format!(
-            "Заводы: {} гражд., {} воен.",
-            area.civilian, area.military
-        )),
-        _ => None,
-    };
-    if let Some(text) = extra {
-        ui.label(RichText::new(text).color(GOLD));
-    }
 }
