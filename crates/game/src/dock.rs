@@ -27,6 +27,7 @@ pub fn draw(ctx: &egui::Context, game: &mut Game) {
     let mut closed = false;
     kit::window("dock")
         .anchor(Align2::LEFT_TOP, [EDGE, TOP])
+        .default_height(f32::INFINITY) // сколько нужно, предел задаёт прокрутка ниже
         .show(ctx, |ui| {
             ui.set_width(WIDTH);
             // вкладки стоят прямо на линии, без просвета

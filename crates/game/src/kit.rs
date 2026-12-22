@@ -143,10 +143,6 @@ pub fn short_name(world: &World, p: ProvinceId) -> String {
     format!("{} {number}", area.name)
 }
 
-pub fn heading(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(GOLD).strong().size(14.0));
-}
-
 /// Подзаголовок с тонкой линией до края колонки.
 pub fn section(ui: &mut Ui, text: &str) {
     ui.add_space(4.0);
@@ -165,18 +161,6 @@ pub fn row(ui: &mut Ui, name: &str, value: impl Into<RichText>) -> egui::Respons
         ui.label(RichText::new(name).weak());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(value.into());
-        });
-    })
-    .response
-}
-
-/// Строка с уровнем: подпись, квадратики и число. Первая часть это построенное.
-pub fn level_row(ui: &mut Ui, name: &str, parts: &[(u32, Color32)], max: u32) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(name).weak());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(format!("{} из {max}", parts[0].0));
-            pips(ui, parts, max);
         });
     })
     .response
@@ -222,17 +206,6 @@ pub fn change(factor: f32, more: &str, less: &str) -> String {
     } else {
         format!("{less} на {:.0}%", -percent)
     }
-}
-
-/// Полоса прогресса с подписью внутри, для боёв и других важных отсчётов.
-pub fn bar(ui: &mut Ui, frac: f32, text: String) {
-    ui.add(
-        egui::ProgressBar::new(frac.clamp(0.0, 1.0))
-            .text(text)
-            .desired_width(ui.available_width())
-            .desired_height(15.0)
-            .corner_radius(0.0),
-    );
 }
 
 /// Слово в нужном числе: 1 завод, 2 завода, 5 заводов.
