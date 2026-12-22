@@ -234,3 +234,54 @@ pub fn bar(ui: &mut Ui, frac: f32, text: String) {
             .corner_radius(0.0),
     );
 }
+
+/// Слово в нужном числе: 1 завод, 2 завода, 5 заводов.
+pub fn plural(n: u32, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
+    match (n % 10, n % 100) {
+        (_, 11..=14) => many,
+        (1, _) => one,
+        (2..=4, _) => few,
+        _ => many,
+    }
+}
+
+/// Маленькая кнопка-значок одинаковой ширины.
+pub fn icon(text: &str) -> Button<'_> {
+    Button::new(RichText::new(text).size(SMALL)).min_size(Vec2::new(20.0, 18.0))
+}
+
+/// Сколько секунд ждём подтверждения, потом вопрос пропадает.
+const CONFIRM_SECONDS: f64 = 5.0;
+
+fn confirm_id() -> egui::Id {
+    egui::Id::new("confirm_remove")
+}
+
+/// Ждёт ли эта строка подтверждения (нажали крестик, но ещё не ответили).
+pub fn confirming(ui: &Ui, id: egui::Id) -> bool {
+    let now = ui.input(|i| i.time);
+    ui.data(|d| d.get_temp::<(egui::Id, f64)>(confirm_id()))
+        .is_some_and(|(asked, until)| asked == id && now < until)
+}
+
+/// Крестик с вопросом: удаляет только второе нажатие, и не на том же месте.
+/// Ставить в строку с раскладкой справа налево.
+pub fn remove_button(ui: &mut Ui, id: egui::Id, question: &str, hover: &str) -> bool {
+    if !confirming(ui, id) {
+        if ui.add(icon("✖")).on_hover_text(hover).clicked() {
+            let until = ui.input(|i| i.time) + CONFIRM_SECONDS;
+            ui.data_mut(|d| d.insert_temp(confirm_id(), (id, until)));
+        }
+        return false;
+    }
+    let no = ui.button("Нет").clicked();
+    let yes = ui
+        .button(RichText::new("Да").color(RED))
+        .on_hover_text(hover)
+        .clicked();
+    ui.label(RichText::new(question).color(RED));
+    if yes || no {
+        ui.data_mut(|d| d.remove::<(egui::Id, f64)>(confirm_id()));
+    }
+    yes
+}
