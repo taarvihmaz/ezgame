@@ -19,7 +19,7 @@
     {"name":"Апулия","unit":"Апулия: Фоджа, Бари, Таранто (Ионио), Бриндизи, Лечче","seed":[16.5,41],"capital":false,"include":["nuts:ITF4"]},
     {"name":"Лукания","unit":"Лукания (Базиликата): Потенца и Матера","seed":[16,40.5],"capital":false,"include":["nuts:ITF5"]},
     {"name":"Калабрия","unit":"Калабрия: Козенца, Катандзаро, Реджо","seed":[16.4,39.1],"capital":false,"include":["nuts:ITF6"]},
-    {"name":"Сицилия","unit":"Сицилия: девять провинций","seed":[14,37.6],"capital":false,"include":["nuts:ITG1","region:Italy/Messina","region:Italy/Siracusa"]},
+    {"name":"Сицилия","unit":"Сицилия: девять провинций","seed":[14.9,37.55],"capital":false,"include":["nuts:ITG1","region:Italy/Messina","region:Italy/Siracusa"]},
     {"name":"Сардиния","unit":"Сардиния: Кальяри, Нуоро, Сассари","seed":[9,40.1],"capital":false,"include":["nuts:ITG2"]},
     {"name":"Додеканес","unit":"Итальянские острова Эгейского моря (Родос)","seed":[27.95,36.25],"capital":false,"include":["region:Greece/Notio Aigaio"]},
     {"name":"Триполи","unit":"Провинция Триполи (с декабря 1934) и видимый край Военной территории Юга с Гадамесом","seed":[13.1,32.6],"capital":false,"include":["region:Libya/An Nuqat al Khams","region:Libya/Al Jifarah","region:Libya/Az Zawiyah","region:Libya/Tajura' wa an Nawahi al Arba","region:Libya/Mizdah","region:Libya/Ghadamis"]},

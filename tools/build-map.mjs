@@ -23,8 +23,8 @@ import { COLS, ROWS, N, Heap, around, cellLat, cellLon, cellOf, centroid, colOf,
 
 const DEST = path.resolve(process.argv[2] || 'data/map.json');
 
-const TARGET = 330; // примерно столько клеток в одной обычной провинции
-const SMALL = 70; // обычные провинции меньше этого приклеиваются к соседней
+const TARGET = 1320; // примерно столько клеток в одной обычной провинции
+const SMALL = 280; // обычные провинции меньше этого приклеиваются к соседней
 const KX = 0.62; // на этих широтах градус долготы короче градуса широты
 
 const SEA = -1, OTHER = -2;
@@ -43,26 +43,29 @@ const areas = painted.list.map((a, id) => {
 });
 const areaByName = new Map(areas.map((a) => [a.name, a]));
 
-// Обрывки стран после правок границ (меньше 40 клеток, окружены чужой сушей) отдаём соседу, с которым граница длиннее.
+// Обрывки стран после правок границ (меньше 160 клеток, окружены чужой сушей) отдаём соседу, с которым граница длиннее.
 {
+  // Сначала самые мелкие: иначе остров целиком уйдёт к чужой клетке, прилипшей к его краю.
   const seeds = new Set(areas.map((a) => a.seed));
-  const seen = new Uint8Array(N);
-  for (let start = 0; start < N; start++) {
-    if (!country[start] || seen[start]) continue;
-    const comp = [start];
-    seen[start] = 1;
-    const border = new Map();
-    for (let k = 0; k < comp.length; k++) for (const j of around(comp[k])) {
-      if (!country[j]) continue;
-      if (country[j] !== country[start]) border.set(country[j], (border.get(country[j]) || 0) + 1);
-      else if (!seen[j]) { seen[j] = 1; comp.push(j); }
-    }
-    if (comp.length >= 40 || comp.some((i) => seeds.has(i))) continue;
-    if (border.size) {
-      const [to] = [...border].sort((x, y) => y[1] - x[1])[0];
-      for (const i of comp) country[i] = to;
-    } else if (comp.length < 3) {
-      for (const i of comp) country[i] = null; // островок в одну-две клетки на карте только мешает
+  for (const limit of [8, 160]) {
+    const seen = new Uint8Array(N);
+    for (let start = 0; start < N; start++) {
+      if (!country[start] || seen[start]) continue;
+      const comp = [start];
+      seen[start] = 1;
+      const border = new Map();
+      for (let k = 0; k < comp.length; k++) for (const j of around(comp[k])) {
+        if (!country[j]) continue;
+        if (country[j] !== country[start]) border.set(country[j], (border.get(country[j]) || 0) + 1);
+        else if (!seen[j]) { seen[j] = 1; comp.push(j); }
+      }
+      if (comp.length >= limit || comp.some((i) => seeds.has(i))) continue;
+      if (border.size) {
+        const [to] = [...border].sort((x, y) => y[1] - x[1])[0];
+        for (const i of comp) country[i] = to;
+      } else if (comp.length < 8) {
+        for (const i of comp) country[i] = null; // островок в несколько клеток на карте только мешает
+      }
     }
   }
 }
@@ -103,8 +106,8 @@ paintBoxes(MARSH, 's');
 // Горная клетка: в округе примерно 15 км большой перепад высот. Высокая, но ровная местность
 // (Анатолийское плоскогорье, Месета) горами не считается. Северные горы (Судеты, Рудные, Шотландия) старые
 // и сглаженные, поэтому к северу от Альп порог ниже.
-const RADIUS = 3;
-const relief = (i) => (cellLat(rowOf(i)) > 47.2 ? 17 : 30); // перепад в шагах по 20 м: 340 и 600 м
+const RADIUS = 6;
+const relief = (i) => (cellLat(rowOf(i)) > 47.2 ? 18 : 32); // перепад в шагах по 20 м: 360 и 640 м
 let rugged = new Uint8Array(N);
 for (let i = 0; i < N; i++) {
   if (!country[i]) continue;
@@ -128,7 +131,7 @@ for (let pass = 0; pass < 3; pass++) {
     if (!country[i]) continue;
     const c = colOf(i), r = rowOf(i);
     let yes = 0, all = 0;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
       const j = (r + dr) * COLS + c + dc;
       if (c + dc < 0 || c + dc >= COLS || r + dr < 0 || r + dr >= ROWS || !country[j]) continue;
       all++;
@@ -146,6 +149,9 @@ const noise = new Float32Array(N);
 {
   let h = 123456789;
   for (let i = 0; i < N; i++) { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; noise[i] = (h >>> 0) / 4294967296; }
+  // половина шума общая на пятно 4x4 клетки: граница петляет, а не просто щербатая
+  const own = noise.slice();
+  for (let i = 0; i < N; i++) noise[i] = (own[i] + own[(rowOf(i) & ~3) * COLS + (colOf(i) & ~3)]) / 2;
 }
 const DIRS8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.42], [1, -1, 1.42], [-1, 1, 1.42], [-1, -1, 1.42]];
 const growCost = new Float64Array(N), growOwner = new Int32Array(N), growSeen = new Int32Array(N), growDone = new Int32Array(N);
@@ -175,7 +181,7 @@ function grow(sources, allowed, cost) {
       if (dc && dr && !allowed(s1) && !allowed(s2)) continue;
       let wet = river[j];
       if (dc && dr && !wet && river[s1] && river[s2]) wet = Math.min(river[s1], river[s2]);
-      let d = growCost[i] + len * (0.6 + 0.8 * noise[j]) + Math.abs(elev[j] - elev[i]) * 0.12;
+      let d = growCost[i] + len * (0.6 + 0.8 * noise[j]) + Math.abs(elev[j] - elev[i]) * 0.15;
       if (wet > river[i]) d += wet === 2 ? cost.main : cost.river;
       if (admin1[j] !== admin1[i]) d += cost.region;
       if (rugged[j] !== rugged[i]) d += cost.relief;
@@ -231,7 +237,7 @@ for (let i = 0; i < N; i++) if (area[i] >= 0) areas[area[i]].cells.push(i);
 // обрывки областей, оторванные от своей области, но стоящие на суше: отдаём соседней области той же страны
 for (const a of areas) {
   for (const comp of components(a.cells)) {
-    if (comp.length >= 60 || comp.includes(a.seed)) continue;
+    if (comp.length >= 240 || comp.includes(a.seed)) continue;
     const to = neighborWithLongestBorder(comp, area, (j) => country[j] === a.country);
     if (to >= 0) for (const i of comp) area[i] = to;
   }
@@ -251,14 +257,30 @@ function give(cells, p) {
   for (const i of cells) { province[i] = p.id; p.cells.push(i); }
 }
 
-// города: ближайшие к центру клетки своей области
-const CITY_CELLS = { 1: 9, 2: 21, 3: 37 };
+// Города: клетки своей области вокруг центра. Форма живая: город вытянут в свою сторону, у него
+// несколько предместий вдоль дорог, а край неровный. Рисунок зависит только от места, поэтому не меняется.
+const CITY_CELLS = { 1: 36, 2: 84, 3: 148 };
+/** Насколько клетка далека от центра города с учётом его формы. */
+function cityShape(center) {
+  let h = Math.imul(center + 1, 2654435761) >>> 0;
+  const dice = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+  for (let k = 0; k < 4; k++) dice();
+  const axis = dice() * Math.PI, long = 1.1 + dice() * 0.25;
+  const rays = Array.from({ length: 3 + Math.floor(dice() * 3) }, (_, k, a = dice()) => ({ angle: k * 1.4 + a * 1.1, reach: 0.25 + dice() * 0.4 }));
+  return (i) => {
+    const x = colOf(i) - colOf(center), y = rowOf(i) - rowOf(center);
+    const along = (x * Math.cos(axis) + y * Math.sin(axis)) / long, across = (y * Math.cos(axis) - x * Math.sin(axis)) * long;
+    const angle = Math.atan2(y, x);
+    const reach = rays.reduce((sum, ray) => sum + ray.reach * Math.max(0, Math.cos(angle - ray.angle)) ** 12, 1);
+    return Math.hypot(along, across) / reach + noise[i] * 1.6;
+  };
+}
 for (const [code, list] of Object.entries(CITIES)) {
   for (const [name, lon, lat, size] of list) {
     if (!onMap(lon, lat)) throw new Error('Город вне карты: ' + name);
     const [c, r] = cellOf(lon, lat);
     const near = [];
-    for (let dr = -4; dr <= 4; dr++) for (let dc = -4; dc <= 4; dc++) {
+    for (let dr = -8; dr <= 8; dr++) for (let dc = -8; dc <= 8; dc++) {
       const cc = c + dc, rr = r + dr, i = rr * COLS + cc;
       if (cc < 0 || rr < 0 || cc >= COLS || rr >= ROWS || area[i] < 0 || province[i] >= 0) continue;
       if (areas[area[i]].country === code) near.push(i);
@@ -266,23 +288,26 @@ for (const [code, list] of Object.entries(CITIES)) {
     // город на берегу или у границы: центр в ближайшей клетке своей страны
     const center = near.length ? nearestCell(near, c, r) : -1;
     const moved = center < 0 ? Infinity : Math.hypot(colOf(center) - c, rowOf(center) - r);
-    if (moved > 3) throw new Error(`Город ${name} не попал на землю ${code}`);
+    if (moved > 6) throw new Error(`Город ${name} не попал на землю ${code}`);
     const p = newProvince(area[center], name);
-    const taken = [center], seen = new Set(taken);
-    // добираем клетки по одной: всегда самую близкую к центру из тех, что касаются города
+    const taken = [center], seen = new Set(taken), far = cityShape(center);
+    const canTake = (j) => !seen.has(j) && area[j] === p.area && province[j] < 0;
+    // добираем клетки по одной: самую близкую из тех, что касаются города; дырки внутри сразу застраиваем
     while (taken.length < CITY_CELLS[size]) {
-      const edge = [];
-      for (const i of taken) for (const j of around(i)) if (!seen.has(j) && area[j] === p.area && province[j] < 0) edge.push(j);
-      if (!edge.length) break;
-      const next = nearestCell(edge, colOf(center), rowOf(center));
-      if (Math.hypot(colOf(next) - colOf(center), rowOf(next) - rowOf(center)) > 5) break;
+      let next = -1, best = Infinity;
+      for (const i of taken) for (const j of around(i)) {
+        if (!canTake(j)) continue;
+        const d = around(j).filter((q) => seen.has(q)).length >= 3 ? 0 : far(j);
+        if (d < best) { best = d; next = j; }
+      }
+      if (next < 0 || Math.hypot(colOf(next) - colOf(center), rowOf(next) - rowOf(center)) > 13) break;
       taken.push(next); seen.add(next);
     }
     give(taken, p);
   }
 }
 
-const PROVINCE_COST = { river: 14, main: 30, region: 0, relief: 5 };
+const PROVINCE_COST = { river: 45, main: 90, region: 0, relief: 10 };
 
 /**
  * Режет кусок области на связные части: kind(клетка) говорит, какого она рода, null это сама граница (река).
@@ -290,7 +315,7 @@ const PROVINCE_COST = { river: 14, main: 30, region: 0, relief: 5 };
  */
 function splitBy(comp, kind, least) {
   const inside = new Set(comp), groups = new Map();
-  for (const i of comp) { const k = kind(i); if (k !== null) groups.set(k, [...(groups.get(k) || []), i]); }
+  for (const i of comp) { const k = kind(i); if (k === null) continue; if (groups.has(k)) groups.get(k).push(i); else groups.set(k, [i]); }
   const banks = [...groups.values()].flatMap(components);
   if (banks.length < 2) return [comp];
   const label = new Map();
@@ -315,15 +340,15 @@ function splitBy(comp, kind, least) {
   }
   return parts.filter((p) => p.length).flatMap(components);
 }
-const splitByMainRivers = (comp) => splitBy(comp, (i) => (river[i] === 2 ? null : 1), 100);
-const splitByRelief = (comp) => splitBy(comp, (i) => rugged[i], 80);
+const splitByMainRivers = (comp) => splitBy(comp, (i) => (river[i] === 2 ? null : 1), 400);
+const splitByRelief = (comp) => splitBy(comp, (i) => rugged[i], 320);
 
 /** Делит кусок на части примерно по TARGET клеток, но не меньше чем на least частей. */
 function splitEvenly(comp, least = 1) {
   // длинную полосу режем поперёк, даже если она небольшая
-  const long = comp.length >= 180 && stretch(comp) > 3 ? 2 : 1;
+  const long = comp.length >= 720 && stretch(comp) > 3 ? 2 : 1;
   // главная река течёт через кусок, но не разрезала его (исток внутри): две провинции по берегам
-  const rivers = comp.length >= 180 && comp.filter((i) => river[i] === 2).length >= 12 ? 2 : 1;
+  const rivers = comp.length >= 720 && comp.filter((i) => river[i] === 2).length >= 24 ? 2 : 1;
   const count = Math.max(least, long, rivers, Math.round(comp.length / TARGET));
   if (count === 1) return [comp];
   // первая точка в середине, каждая следующая как можно дальше от уже выбранных
@@ -347,7 +372,7 @@ function splitEvenly(comp, least = 1) {
     if (step < 7) parts.forEach((cells, n) => { if (cells.length) seeds[n] = nearestCell(cells, ...centroid(cells)); });
   }
   // если какая-то часть всё равно вышла длинной полосой, режем её ещё раз
-  return parts.filter((p) => p.length).flatMap(components).flatMap((p) => (p.length < comp.length && p.length >= 180 && stretch(p) > 3 ? splitEvenly(p) : [p]));
+  return parts.filter((p) => p.length).flatMap(components).flatMap((p) => (p.length < comp.length && p.length >= 720 && stretch(p) > 3 ? splitEvenly(p) : [p]));
 }
 
 for (const a of areas) {
@@ -359,7 +384,7 @@ for (const a of areas) {
     }
   }
   // область из одной большой провинции неинтересна для войны: делим её пополам
-  if (parts.length === 1 && parts[0].length >= 220) parts.push(...splitEvenly(parts.pop(), 2));
+  if (parts.length === 1 && parts[0].length >= 880) parts.push(...splitEvenly(parts.pop(), 2));
   for (const part of parts) give(part, newProvince(a.id));
   // мелкие куски: к соседней провинции своей области, острова к ближайшей через пролив
   const ordinary = (j) => province[j] >= 0 && area[j] === a.id && !provinces[province[j]].city;
@@ -377,7 +402,7 @@ for (const a of areas) {
     const own = provinces.filter((p) => p.area === a.id && p.cells.length);
     const land = own.filter((p) => !p.city);
     const city = neighborWithLongestBorder(comp, province, (j) => area[j] === a.id); // кругом море и только город
-    if (comp.length >= 40 || !own.length || (!land.length && comp.length >= 12)) give(comp, newProvince(a.id));
+    if (comp.length >= 160 || !own.length || (!land.length && comp.length >= 48)) give(comp, newProvince(a.id));
     else if (city >= 0) give(comp, provinces[city]);
     else {
       // островок: к ближайшей провинции своей области
@@ -400,7 +425,7 @@ for (let pass = 0; pass < 3; pass++) {
     if (p.city || !p.cells.length) continue;
     if (p.cells.length >= SMALL && (p.cells.length >= 2 * SMALL || stretch(p.cells) < 3.5)) continue; // узкие полоски тоже приклеиваем
     const to = neighborWithLongestBorder(p.cells, province, sameArea(p));
-    if (to >= 0) { for (const i of p.cells) province[i] = to; collectCells(); }
+    if (to >= 0) { give(p.cells, provinces[to]); p.cells = []; }
   }
   for (const p of provinces) {
     const [, ...pockets] = components(p.cells);
@@ -436,8 +461,9 @@ for (const p of kept) {
 }
 
 // ---------- 5. соседи и реки на границах ----------
-// Граница идёт по реке, если вдоль половины её длины река не дальше одной клетки.
-const nearRiver = river.map((v, i) => (v || around(i).some((j) => river[j]) ? 1 : 0));
+// Граница идёт по реке, если вдоль половины её длины река не дальше трёх клеток.
+const widen = (wet) => wet.map((v, i) => (v || around(i).some((j) => wet[j]) ? 1 : 0));
+const nearRiver = widen(widen(widen(river)));
 const borders = kept.map(() => new Map()); // сосед -> [общих рёбер, из них по реке]
 for (let i = 0; i < N; i++) {
   const a = province[i];
@@ -485,7 +511,7 @@ for (const [an, bn, days] of SEA_LINKS) {
       if (d < bd) { bd = d; best = [p.id, q.id]; }
     }
     if (!best) break;
-    links.push([best[0], best[1], Math.max(1, Math.round(Math.sqrt(bd) / 40))]);
+    links.push([best[0], best[1], Math.max(1, Math.round(Math.sqrt(bd) / 80))]);
     adj[best[0]].add(best[1]); adj[best[1]].add(best[0]);
   }
 }

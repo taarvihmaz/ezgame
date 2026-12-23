@@ -2,7 +2,7 @@
 // Область это настоящая административная единица 1936 года или группа целых единиц.
 import fs from 'node:fs';
 import { admin1, country, modernNames, nuts3, nutsNames, regionNames } from './countries.mjs';
-import { N, around, fillPolygons } from './util.mjs';
+import { N, around, components, fillPolygons } from './util.mjs';
 
 const DIR = 'tools/areas';
 
@@ -61,13 +61,13 @@ export function paintAreas(files) {
     if (k === undefined) { problems.push(`fixes: нет области ${fix.to}`); continue; }
     for (const n of fix.from || []) if (!names.has(n)) problems.push(`fixes: нет области ${n} (правка для ${fix.to})`);
     const from = fix.from && new Set(fix.from.map((n) => names.get(n)));
-    let changed = 0;
+    let hit = 0; // клетки, которые после правки принадлежат нужной области (многие и так уже её)
     fillPolygons([[fix.poly]], (i) => {
       if (country[i] !== file.country || (from && owner[i] >= 0 && !from.has(owner[i]))) return;
-      if (owner[i] !== k) changed++;
       owner[i] = k;
+      hit++;
     });
-    if (!changed) problems.push(`fixes: правка для ${fix.to} ничего не изменила`);
+    if (!hit) problems.push(`fixes: правка для ${fix.to} не попала ни на одну клетку`);
   }
 
   // 3. клетки, про которые никто не сказал (берег, стыки данных): отходят ближайшей области своей страны
@@ -81,13 +81,15 @@ export function paintAreas(files) {
       if (owner[j] >= 0 || country[j] !== country[i]) continue;
       owner[j] = owner[i];
       next.push(j);
-      if (step > 4) gaps.set(owner[i], (gaps.get(owner[i]) || 0) + 1);
+      if (step > 8) gaps.set(owner[i], (gaps.get(owner[i]) || 0) + 1);
     }
     front = next;
   }
   for (const [k, n] of gaps) problems.push(`${list[k].name}: ${n} клеток рядом никем не описаны и отданы ей по соседству`);
-  let islands = 0;
-  for (let i = 0; i < N; i++) if (codes.has(country[i]) && owner[i] < 0) islands++;
+  const lost = [];
+  for (let i = 0; i < N; i++) if (codes.has(country[i]) && owner[i] < 0) lost.push(i);
+  // островки в несколько клеток не считаем: генератор их уберёт
+  const islands = components(lost).reduce((sum, comp) => sum + (comp.length < 8 ? 0 : comp.length), 0);
   if (islands) problems.push(`островов и кусков без области: ${islands} клеток`);
   return { list, owner, problems };
 }

@@ -104,7 +104,7 @@ npm install
 Дальше:
 
 ```bash
-npm run map            # собрать карту заново (несколько секунд) и проверить её
+npm run map            # собрать карту заново (около полминуты) и проверить её
 npm run map:preview    # нарисовать карту в картинку /tmp/map.png
 npm run map:check      # только проверить готовую карту
 ```
@@ -138,3 +138,6 @@ npm run map:preview -- страны.png --countries
 * [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (формат Terrarium, AWS Open Data): высоты.
 
 Скачанное уже лежит в `tools/data`. Обновить: `npm run map:data`.
+
+Сетка карты 1344x1620 клеток, клетка около 2.8 км (`tools/grid.mjs`). Если её менять, данные надо скачать заново,
+а размеры в клетках (города, провинции, пороги) в `build-map.mjs` и `check-map.mjs` пересчитать.

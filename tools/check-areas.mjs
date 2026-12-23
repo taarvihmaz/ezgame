@@ -24,8 +24,8 @@ list.forEach((a, k) => {
   const pieces = components(own);
   const [c, r] = cellOf(...a.seed);
   if (owner[r * COLS + c] !== k) problems.push(`${a.name}: опорная точка seed не внутри области`);
-  if (own.length < 60) problems.push(`${a.name}: всего ${own.length} клеток, мельче провинции`);
-  console.log(`${a.name.padEnd(26)} клеток ${String(own.length).padStart(5)}, провинций примерно ${Math.max(1, Math.round(own.length / 330))}, кусков ${pieces.length}${pieces.length > 1 ? ' (' + pieces.slice(1, 5).map((p) => p.length).join(', ') + ')' : ''}`);
+  if (own.length < 240) problems.push(`${a.name}: всего ${own.length} клеток, мельче провинции`);
+  console.log(`${a.name.padEnd(26)} клеток ${String(own.length).padStart(5)}, провинций примерно ${Math.max(1, Math.round(own.length / 1320))}, кусков ${pieces.length}${pieces.length > 1 ? ' (' + pieces.slice(1, 5).map((p) => p.length).join(', ') + ')' : ''}`);
 });
 for (const f of files) {
   const caps = f.areas.filter((a) => a.capital).length;
