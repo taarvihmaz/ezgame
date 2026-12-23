@@ -152,7 +152,6 @@ impl Default for Game {
 
 fn main() {
     App::new()
-        .insert_resource(ClearColor(Color::srgb_u8(17, 27, 46)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Пиксельная стратегия 1936".into(),

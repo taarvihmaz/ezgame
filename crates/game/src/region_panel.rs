@@ -351,7 +351,7 @@ fn icon_text(ui: &mut Ui, icon: Icon, text: &str, color: Color32) -> Response {
 
 /// Места под заводы клетками: построенные, в стройке и свободные.
 fn factories(ui: &mut Ui, world: &World, a: AreaId) {
-    const STEP: f32 = 22.0;
+    const STEP: f32 = 20.0; // десять клеток помещаются в один ряд
     let area = &world.areas[a];
     let (slots, used) = (world.slots(a), world.used_slots(a));
     let building = used - area.factories();

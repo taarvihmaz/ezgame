@@ -3,10 +3,8 @@
 
 use bevy_egui::egui;
 use egui::emath::GuiRounding;
-use egui::{
-    Align, Button, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2,
-};
-use sim::{CountryId, ProvinceId, World};
+use egui::{Align, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use sim::{ProvinceId, World};
 
 use crate::icons::{ICON, Icon};
 
@@ -100,6 +98,7 @@ pub fn style(ctx: &egui::Context) {
         s.visuals.selection.bg_fill = QUEUED;
         s.visuals.selection.stroke = Stroke::new(1.0, INK);
         s.visuals.weak_text_color = Some(WEAK);
+        s.visuals.disabled_alpha = 1.0; // отключённые кнопки бледнеют сами, второй раз не надо
         s.spacing.item_spacing = Vec2::new(6.0, 3.0);
         s.spacing.button_padding = Vec2::new(6.0, 1.0);
         s.spacing.interact_size.y = 20.0;
@@ -119,26 +118,6 @@ pub fn style(ctx: &egui::Context) {
 
 pub fn color32(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
-}
-
-pub fn country_chip(ui: &mut Ui, world: &World, c: CountryId) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(12.0, 12.0), Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 0.0, color32(world.countries[c].color));
-    ui.painter().rect_stroke(
-        rect,
-        0.0,
-        Stroke::new(1.0, Color32::BLACK),
-        egui::StrokeKind::Inside,
-    );
-}
-
-/// Рамка окна: используют все окна и плашки.
-pub fn frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(PIXEL, BORDER))
-        .inner_margin(Margin::same(8))
 }
 
 /// Прямоугольник с пиксельными выемками на углах: рамка и заливка.
@@ -210,12 +189,6 @@ impl PixelButton {
 
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
-        self
-    }
-
-    /// Бледный текст у правого края: срок или цена.
-    pub fn right(mut self, text: impl Into<String>) -> Self {
-        self.right = text.into();
         self
     }
 
@@ -300,16 +273,6 @@ impl egui::Widget for PixelButton {
     }
 }
 
-/// Окно без высокого заголовка egui: шапку рисуем сами через `header`.
-pub fn window(id: &str) -> egui::Window<'static> {
-    egui::Window::new(id.to_owned())
-        .id(egui::Id::new(id))
-        .title_bar(false)
-        .resizable(false)
-        .collapsible(false)
-        .frame(frame())
-}
-
 /// Низкая шапка окна: слева содержимое, справа крестик. Возвращает true, если окно закрыли.
 pub fn header(ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> bool {
     let mut closed = false;
@@ -369,11 +332,6 @@ pub fn row(ui: &mut Ui, name: &str, value: impl Into<RichText>) -> egui::Respons
     .response
 }
 
-/// Мелкое пояснение, переносится на новую строку.
-pub fn note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).weak().size(SMALL));
-}
-
 /// Ряд квадратиков: закрашенные по частям, остальные пустые.
 pub fn pips(ui: &mut Ui, parts: &[(u32, Color32)], total: u32) -> egui::Response {
     let filled: u32 = parts.iter().map(|(n, _)| n).sum();
@@ -417,11 +375,6 @@ pub fn plural(n: u32, one: &'static str, few: &'static str, many: &'static str) 
     }
 }
 
-/// Маленькая кнопка-значок одинаковой ширины.
-pub fn icon(text: &str) -> Button<'_> {
-    Button::new(RichText::new(text).size(SMALL)).min_size(Vec2::new(20.0, 18.0))
-}
-
 /// Сколько секунд ждём подтверждения, потом вопрос пропадает.
 const CONFIRM_SECONDS: f64 = 5.0;
 
@@ -434,28 +387,6 @@ pub fn confirming(ui: &Ui, id: egui::Id) -> bool {
     let now = ui.input(|i| i.time);
     ui.data(|d| d.get_temp::<(egui::Id, f64)>(confirm_id()))
         .is_some_and(|(asked, until)| asked == id && now < until)
-}
-
-/// Крестик с вопросом: удаляет только второе нажатие, и не на том же месте.
-/// Ставить в строку с раскладкой справа налево.
-pub fn remove_button(ui: &mut Ui, id: egui::Id, question: &str, hover: &str) -> bool {
-    if !confirming(ui, id) {
-        if ui.add(icon("✖")).on_hover_text(hover).clicked() {
-            let until = ui.input(|i| i.time) + CONFIRM_SECONDS;
-            ui.data_mut(|d| d.insert_temp(confirm_id(), (id, until)));
-        }
-        return false;
-    }
-    let no = ui.button("Нет").clicked();
-    let yes = ui
-        .button(RichText::new("Да").color(RED))
-        .on_hover_text(hover)
-        .clicked();
-    ui.label(RichText::new(question).color(RED));
-    if yes || no {
-        ui.data_mut(|d| d.remove::<(egui::Id, f64)>(confirm_id()));
-    }
-    yes
 }
 
 /// Кнопка-крестик с вопросом: удаляет только второе нажатие, и не на том же месте.

@@ -59,7 +59,12 @@ pub struct CameraControl {
 #[derive(Component)]
 pub struct MainCamera;
 
-pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, game: Res<Game>) {
+pub fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    game: Res<Game>,
+    window: Single<&Window, With<PrimaryWindow>>,
+) {
     let map = &game.world.map;
     let painter = MapPainter::new(&game.world);
     let mut pixels = vec![0; (map.cols * map.rows * 4) as usize];
@@ -107,7 +112,10 @@ pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, game: Re
         strips.push(handle);
     }
 
-    let zoom_step = 0;
+    // на мониторах с увеличением (Mac) одна точка окна это две точки экрана:
+    // берём ступень, на которой видна та же часть Европы
+    let dots = window.scale_factor();
+    let zoom_step = ZOOM_STEPS.iter().rposition(|&s| s <= dots).unwrap_or(0);
     let start = cell_to_world(&game.world, START_CELL.0, START_CELL.1);
     commands.spawn((
         Camera2d,
@@ -115,7 +123,7 @@ pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, game: Re
         // у пиксельной карты сглаживать нечего
         Msaa::Off,
         Projection::Orthographic(OrthographicProjection {
-            scale: CELL / ZOOM_STEPS[zoom_step],
+            scale: zoom_scale(zoom_step, &window),
             ..OrthographicProjection::default_2d()
         }),
         Transform::from_translation(start.extend(0.0)),
