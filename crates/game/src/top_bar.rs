@@ -1,193 +1,185 @@
-//! Верхняя строка: страна, время, главные числа, кнопки окон, режим карты.
+//! Верхняя панель: флаг, главные числа, кнопки вкладок, дата и скорость.
 
 use bevy_egui::egui;
 use egui::{
-    Align, Align2, Button, Color32, FontId, Layout, Margin, Response, RichText, Sense, Stroke, Ui,
-    Vec2,
+    Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, Sense, Ui, UiBuilder, Vec2,
 };
-use sim::{CountryId, MAX_FACTORIES_PER_PROJECT, MEN_PER_DIVISION, Resource, World};
+use sim::{CountryId, MEN_PER_DIVISION, World};
 
+use crate::Game;
 use crate::dock::Dock;
-use crate::kit::{BORDER, CIVILIAN, EMPTY, GOLD, MILITARY, RED, country_chip};
-use crate::{Game, MapMode};
+use crate::icons::{self, Icon};
+use crate::kit::{
+    BIG, BORDER, EDGE, EMPTY, GOLD, HOVER, INK, PANEL, PIXEL, PixelButton, RED, TEXT, WEAK,
+};
 
-const HEIGHT: f32 = 34.0;
-/// Уже этой ширины окна прячем название страны и подписи покороче.
-const WIDE: f32 = 1280.0;
-/// Самая длинная дата: место под неё не меняется, и строка не прыгает каждый день.
-const LONGEST_DATE: &str = "30 сентября 1936";
-/// Цвет значка «сюда стоит заглянуть».
-const ALERT: Color32 = Color32::from_rgb(225, 150, 50);
+const HEIGHT: f32 = 58.0;
+const FLAG: Vec2 = Vec2::new(72.0, 46.0);
+/// Место под дату, паузу и скорость: не меняется, поэтому ничего не прыгает.
+const TIME: f32 = 206.0;
+/// Высота ряда чисел, ниже стоят кнопки.
+const NUMBERS: f32 = 24.0;
+const PAUSE: Vec2 = Vec2::new(86.0, 25.0);
+/// Одно деление шкалы скорости.
+const NOTCH: Vec2 = Vec2::new(22.0, 25.0);
 
 pub fn draw(ctx: &egui::Context, game: &mut Game) {
     let Some(me) = game.world.player else { return };
-    let width = ctx.content_rect().width();
-    let wide = width >= WIDE;
+    let size = Vec2::new(ctx.content_rect().width(), HEIGHT);
     egui::Area::new("top".into())
         .anchor(Align2::LEFT_TOP, [0.0, 0.0])
         .show(ctx, |ui| {
-            let margin = Margin::symmetric(8, 3);
-            egui::Frame::new()
-                .fill(Color32::from_rgb(22, 24, 30))
-                .inner_margin(margin)
-                .show(ui, |ui| {
-                    ui.set_width(width - margin.sum().x);
-                    ui.set_height(HEIGHT - margin.sum().y);
-                    ui.horizontal_centered(|ui| {
-                        ui.spacing_mut().item_spacing.x = if wide { 6.0 } else { 4.0 };
-                        country_name(ui, game, me, wide);
-                        time_controls(ui, game);
-                        ui.separator();
-                        numbers(ui, &game.world, me, wide);
-                        ui.separator();
-                        dock_buttons(ui, game, me);
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            map_mode_picker(ui, game, wide);
-                        });
-                    });
-                });
-            let rect = ui.min_rect();
-            ui.painter().hline(
-                rect.x_range(),
-                rect.bottom() - 0.5,
-                Stroke::new(1.0, BORDER),
-            );
+            // щелчки по самой панели не проходят на карту
+            let (bar, _) = ui.allocate_exact_size(size, Sense::click());
+            ui.painter().rect_filled(bar, 0.0, PANEL);
+            let line = Rect::from_min_max(Pos2::new(bar.left(), bar.bottom() - PIXEL), bar.max);
+            ui.painter().rect_filled(line, 0.0, BORDER);
+
+            let place = |x: f32, y: f32, w: f32, h: f32| {
+                Rect::from_min_size(bar.min + Vec2::new(x, y), Vec2::new(w, h))
+            };
+            part(ui, place(EDGE, 5.0, FLAG.x, FLAG.y), |ui| {
+                let country = &game.world.countries[me];
+                let hint = format!(
+                    "{}\nПравитель: {}\nОткрыть свою страну (Z)",
+                    country.name, country.leader
+                );
+                let flag = icons::flag(ui, &game.world, me, FLAG).on_hover_text(hint);
+                if flag
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    game.toggle_dock(Dock::Country(me));
+                }
+            });
+            let left = EDGE + FLAG.x + 12.0;
+            let room = bar.width() - left - TIME - 2.0 * EDGE;
+            part(ui, place(left, 3.0, room, NUMBERS), |ui| {
+                numbers(ui, &game.world, me);
+            });
+            part(ui, place(left, 28.0, room, 26.0), |ui| {
+                dock_buttons(ui, game, me);
+            });
+            let time = bar.width() - TIME - EDGE;
+            part(ui, place(time, 3.0, TIME, NUMBERS), |ui| date(ui, game));
+            part(ui, place(time, 28.0, TIME, 26.0), |ui| speed(ui, game));
         });
 }
 
-fn country_name(ui: &mut Ui, game: &mut Game, me: CountryId, wide: bool) {
-    country_chip(ui, &game.world, me);
-    if !wide {
-        return; // название есть во вкладке «Страна»
-    }
-    let country = &game.world.countries[me];
-    let name = RichText::new(&country.name).strong().size(15.0);
-    let hint = format!("Вы играете за эту страну. Правитель: {}", country.leader);
-    if ui.link(name).on_hover_text(hint).clicked() {
-        game.toggle_dock(Dock::Country(me));
-    }
-    ui.separator();
+/// Часть панели в строгом месте, содержимое идёт слева направо.
+fn part(ui: &mut Ui, rect: Rect, content: impl FnOnce(&mut Ui)) {
+    let builder = UiBuilder::new()
+        .max_rect(rect)
+        .layout(Layout::left_to_right(Align::Center));
+    ui.scope_builder(builder, content);
 }
 
-/// Ширина надписи обычным шрифтом размера `size`.
-fn text_width(ui: &Ui, text: &str, size: f32) -> f32 {
-    ui.painter()
-        .layout_no_wrap(text.to_owned(), FontId::proportional(size), Color32::WHITE)
-        .size()
-        .x
-}
-
-/// Надпись на месте шириной не меньше `min`: соседи не двигаются, когда текст меняется.
-fn steady(ui: &mut Ui, min: f32, text: RichText) -> Response {
-    let (from, height) = (ui.cursor().left(), ui.spacing().interact_size.y);
-    let label = ui.label(text);
-    let rest = min - (label.rect.right() - from);
-    if rest > 0.0 {
-        ui.allocate_exact_size(Vec2::new(rest, height), Sense::hover());
-    }
-    label
-}
-
-/// Дата, пауза и скорость.
-fn time_controls(ui: &mut Ui, game: &mut Game) {
+fn date(ui: &mut Ui, game: &Game) {
     let date = game.world.date;
-    let size = 15.0;
-    let room = text_width(ui, LONGEST_DATE, size);
-    steady(ui, room, RichText::new(date.text()).size(size).color(GOLD)).on_hover_text(format!(
-        "Время года: {}. Зимой и в весеннюю распутицу наступать труднее.",
+    let color = if game.paused { WEAK } else { INK };
+    let text = RichText::new(date.text()).size(BIG).color(color);
+    ui.label(text).on_hover_text(format!(
+        "Время года: {}.\nЗимой и в весеннюю распутицу наступать труднее.",
         date.season().name()
     ));
-    // на паузе кнопка яркая: сразу видно, что время стоит
-    let (text, fill, color) = if game.paused {
-        ("▶ Пуск", GOLD, Color32::BLACK)
+}
+
+/// Пауза и шкала из пяти делений.
+fn speed(ui: &mut Ui, game: &mut Game) {
+    // на паузе кнопка яркая, а шкала бледная: сразу видно, что время стоит
+    let (text, icon, hint) = if game.paused {
+        ("Пуск", Icon::Play, "Время стоит. Запустить (пробел)")
     } else {
-        ("⏸ Пауза", EMPTY, Color32::from_gray(220))
+        ("Пауза", Icon::Pause, "Время идёт. Остановить (пробел)")
     };
-    let button = Button::new(RichText::new(text).color(color))
-        .fill(fill)
-        .min_size(Vec2::new(70.0, 22.0));
-    let hint = if game.paused {
-        "Игра на паузе. Запустить время (пробел)"
-    } else {
-        "Время идёт. Остановить (пробел)"
-    };
+    let button = PixelButton::new(text)
+        .icon(icon)
+        .on(game.paused)
+        .min_size(PAUSE);
     if ui.add(button).on_hover_text(hint).clicked() {
         game.paused = !game.paused;
     }
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.x = 1.0;
-        for s in 1..=5 {
-            let button = Button::selectable(game.speed == s, s.to_string());
-            if ui
-                .add(button.min_size(Vec2::new(19.0, 22.0)))
-                .on_hover_text(format!(
-                    "Скорость {s} из 5: день за {:.1} с. Клавиши 1-5",
-                    crate::SECONDS_PER_DAY[s - 1]
-                ))
-                .clicked()
-            {
-                game.speed = s;
-            }
+    ui.spacing_mut().item_spacing.x = 0.0;
+    for s in 1..=5 {
+        let (rect, response) = ui.allocate_exact_size(NOTCH, Sense::click());
+        let fill = if response.hovered() {
+            HOVER
+        } else if s > game.speed {
+            EMPTY
+        } else if game.paused {
+            WEAK
+        } else {
+            GOLD
+        };
+        // ступеньки: чем быстрее, тем выше
+        let height = 5.0 + 4.0 * s as f32;
+        let step = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - height), rect.max);
+        let step = step.shrink2(Vec2::new(1.0, 0.0));
+        ui.painter().rect_filled(step, 0.0, INK);
+        ui.painter().rect_filled(step.shrink(PIXEL), 0.0, fill);
+        let days = format!("{:.1}", crate::SECONDS_PER_DAY[s - 1]).replace('.', ",");
+        let hint = format!("Скорость {s} из 5: день за {days} с.\nКлавиши 1-5");
+        if response.on_hover_text(hint).clicked() {
+            game.speed = s;
         }
-    });
+    }
 }
 
-/// Главные числа страны.
-fn numbers(ui: &mut Ui, world: &World, me: CountryId, wide: bool) {
+/// Название страны и её главные числа.
+fn numbers(ui: &mut Ui, world: &World, me: CountryId) {
     let country = &world.countries[me];
-    let normal = Color32::from_gray(225);
+    ui.spacing_mut().item_spacing.x = 14.0;
+    ui.label(RichText::new(&country.name).size(BIG));
+
     let civilian = world.civilian_factories(me);
+    let builders = world.construction_factories(me);
     number(
         ui,
-        if wide {
-            "Гражд. заводы"
-        } else {
-            "Гражд."
-        },
+        Icon::Civilian,
         &format!("{civilian:.0}"),
         "888",
-        CIVILIAN,
+        INK,
         &format!(
-            "Гражданские заводы: {civilian:.0}. Строят {}, остальные делают товары для населения.\n\
-             Чем их больше, тем быстрее стройка.",
-            world.construction_factories(me)
+            "Гражданские заводы: {civilian:.0}\n\
+             Строят: {builders}\n\
+             Делают товары для населения: {:.0}\n\
+             Чем больше строящих, тем быстрее стройка.",
+            (civilian - builders as f32).max(0.0)
         ),
     );
     let military = world.military_factories(me);
+    let free = world.free_military_factories(me);
     number(
         ui,
-        if wide {
-            "Воен. заводы"
-        } else {
-            "Воен."
-        },
+        Icon::Military,
         &format!("{military:.0}"),
         "888",
-        MILITARY,
+        INK,
         &format!(
-            "Военные заводы: {military:.0}, из них свободно {}.\n\
-             Выпускают новые дивизии во вкладке «Производство».",
-            world.free_military_factories(me)
+            "Военные заводы: {military:.0}\nСвободно: {free}\n\
+             Выпускают новые дивизии.",
         ),
     );
+    let army = country.army();
     number(
         ui,
-        "Дивизии",
-        &format!("{:.0}", country.army()),
+        Icon::Division,
+        &format!("{army:.0}"),
         "888",
-        normal,
+        INK,
         &format!(
-            "Ваша армия: дивизий {:.0}, из них танковых {:.0}.\n\
+            "Дивизии: {army:.0}\nПехотные: {:.0}, танковые: {:.0}\n\
              Сами расходятся по границам и фронту.",
-            country.army(),
-            country.armor
+            country.infantry, country.armor
         ),
     );
     let few = country.manpower < MEN_PER_DIVISION;
+    let monthly = world.population(me) * 1000.0 * country.mode.manpower_per_year() / 12.0;
     let mut hint = format!(
-        "Живая сила: {:.0} тыс. человек в запасе.\n\
-         На новую дивизию нужно {MEN_PER_DIVISION:.0} тыс. Растёт каждый месяц, быстрее \
-         при военном курсе экономики.",
+        "Живая сила: {:.0} тыс. человек в запасе\n\
+         Приходит в месяц: {monthly:.0} тыс.\n\
+         На новую дивизию нужно {MEN_PER_DIVISION:.0} тыс.\n\
+         Военный курс экономики даёт больше.",
         country.manpower
     );
     if few {
@@ -195,139 +187,68 @@ fn numbers(ui: &mut Ui, world: &World, me: CountryId, wide: bool) {
     }
     number(
         ui,
-        if wide {
-            "Живая сила"
-        } else {
-            "Люди"
-        },
+        Icon::Manpower,
         &format!("{:.0} тыс.", country.manpower),
         "8888 тыс.",
-        if few { RED } else { normal },
+        if few { RED } else { INK },
         &hint,
+    );
+    let population = format!("{:.1} млн", world.population(me)).replace('.', ",");
+    number(
+        ui,
+        Icon::Population,
+        &population,
+        "888,8 млн",
+        INK,
+        &format!(
+            "Население: {population}\n\
+             Считаются только свои области, не занятые врагом.\n\
+             Отсюда приходит живая сила.",
+        ),
     );
 }
 
-/// Бледная подпись и число. `room`: текст, под который оставлено место.
-fn number(ui: &mut Ui, name: &str, value: &str, room: &str, color: Color32, hint: &str) {
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let min = text_width(ui, room, 14.0);
-        ui.label(RichText::new(name).weak().size(12.0))
-            .on_hover_text(hint);
-        steady(ui, min, RichText::new(value).size(14.0).color(color)).on_hover_text(hint);
-    });
+/// Значок и число. `room`: текст, под который оставлено место, чтобы соседи не двигались.
+fn number(ui: &mut Ui, icon: Icon, value: &str, room: &str, color: Color32, hint: &str) {
+    let layout = |text: &str| {
+        let font = FontId::proportional(TEXT);
+        ui.painter().layout_no_wrap(text.to_owned(), font, color)
+    };
+    let (text, room) = (layout(value), layout(room));
+    let width = icons::ICON + 5.0 + text.size().x.max(room.size().x);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
+    let middle = |h: f32| (rect.center().y - h / 2.0).round();
+    let at = Pos2::new(rect.left().round(), middle(icons::ICON));
+    icons::paint(ui.painter(), at, icon, true);
+    let at = Pos2::new(at.x + icons::ICON + 5.0, middle(text.size().y));
+    ui.painter().galley(at, text, color);
+    response.on_hover_text(hint);
 }
 
-/// Кнопки вкладок левого окна. Число на кнопке: длина очереди или заводы без дела.
+/// Вкладки окна слева.
 fn dock_buttons(ui: &mut Ui, game: &mut Game, me: CountryId) {
-    let world = &game.world;
-    let country = &world.countries[me];
-    let jobs = country.queue.len() as u32;
-    let builders = world.construction_factories(me);
-    let idle_builders = builders.saturating_sub(jobs * MAX_FACTORIES_PER_PROJECT);
-    let idle_military = world.free_military_factories(me);
-
-    let mut building = "Что строится и в каком порядке.".to_string();
-    let mut badge = None;
-    if jobs > 0 {
-        building += &format!("\nВ очереди строек: {jobs}.");
-        badge = Some((jobs, EMPTY));
-    }
-    if idle_builders > 0 && country.alive {
-        building += &format!(
-            "\nСтроящих заводов без дела: {idle_builders}. Щёлкните свою область на карте."
-        );
-        badge = badge.or(Some((idle_builders, ALERT)));
-    }
-    let mut production = "Какие дивизии выпускают военные заводы.".to_string();
-    let mut free = None;
-    if idle_military > 0 && country.alive {
-        production += &format!("\nВоенных заводов без дела: {idle_military}.");
-        free = Some((idle_military, ALERT));
-    }
-    let tabs = [
-        (
-            Dock::Country(me),
-            "Страна",
-            "Z",
-            "Ваша страна: главные числа и курс экономики.".to_string(),
-            None,
-        ),
-        (Dock::Construction, "Стройка", "X", building, badge),
-        (Dock::Production, "Производство", "C", production, free),
-    ];
-    for (tab, name, key, hint, badge) in tabs {
+    let country = &game.world.countries[me];
+    let queue = format!(
+        "Что строится и в каком порядке.\nВ очереди: {}",
+        country.queue.len()
+    );
+    let lines = format!(
+        "Какие дивизии выпускают военные заводы.\nЛиний: {}",
+        country.lines.len()
+    );
+    let about = "Главные числа, курс экономики, война и мир.".to_string();
+    for (tab, name, icon, key, hint) in [
+        (Dock::Country(me), "Страна", Icon::Country, "Z", about),
+        (Dock::Construction, "Стройка", Icon::Build, "X", queue),
+        (Dock::Production, "Производство", Icon::Produce, "C", lines),
+    ] {
+        let button = PixelButton::new(name)
+            .icon(icon)
+            .on(game.dock == Some(tab))
+            .min_size([92.0, 25.0]);
         let hint = format!("{hint}\nКлавиша {key}: открыть или закрыть");
-        if dock_button(ui, game.dock == Some(tab), name, badge)
-            .on_hover_text(hint)
-            .clicked()
-        {
+        if ui.add(button).on_hover_text(hint).clicked() {
             game.toggle_dock(tab);
         }
-    }
-}
-
-fn dock_button(ui: &mut Ui, open: bool, name: &str, badge: Option<(u32, Color32)>) -> Response {
-    let text = RichText::new(name);
-    let size = Vec2::new(0.0, 22.0);
-    let Some((count, fill)) = badge else {
-        return ui.add(Button::new(text).selected(open).min_size(size));
-    };
-    // яркий значок с тёмным числом: нужно внимание, тёмный со светлым: просто счётчик
-    let color = if fill == ALERT {
-        Color32::BLACK
-    } else {
-        Color32::WHITE
-    };
-    let count = RichText::new(format!(" {count} "))
-        .size(12.0)
-        .color(color)
-        .background_color(fill);
-    ui.add(Button::new((text, count)).selected(open).min_size(size))
-}
-
-/// Выбор режима карты. Каждый ресурс это отдельная строка того же списка.
-fn map_mode_picker(ui: &mut Ui, game: &mut Game, wide: bool) {
-    let mut text = match game.map_mode {
-        MapMode::Resources => capital(game.resource.name()),
-        mode => mode.name().to_string(),
-    };
-    if wide {
-        text = format!("Карта: {}", text.to_lowercase());
-    }
-    let (mode, resource) = (game.map_mode, game.resource);
-    egui::ComboBox::from_id_salt("mapmode")
-        .width(if wide { 180.0 } else { 130.0 })
-        .height(400.0)
-        .selected_text(text)
-        .show_ui(ui, |ui| {
-            for m in MapMode::ALL {
-                if m != MapMode::Resources {
-                    ui.selectable_value(&mut game.map_mode, m, m.name());
-                }
-            }
-            ui.separator();
-            ui.label(RichText::new("Где добывают").weak().size(12.0));
-            for r in Resource::ALL {
-                let on = game.map_mode == MapMode::Resources && game.resource == r;
-                if ui.selectable_label(on, capital(r.name())).clicked() {
-                    game.map_mode = MapMode::Resources;
-                    game.resource = r;
-                }
-            }
-        })
-        .response
-        .on_hover_text("Режим карты: что показывают цвета");
-    if (mode, resource) != (game.map_mode, game.resource) {
-        game.dirty = true;
-    }
-}
-
-/// То же слово с большой буквы.
-fn capital(word: &str) -> String {
-    let mut letters = word.chars();
-    match letters.next() {
-        Some(first) => first.to_uppercase().chain(letters).collect(),
-        None => String::new(),
     }
 }
