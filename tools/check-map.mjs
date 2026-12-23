@@ -6,8 +6,8 @@ import { CITIES } from './cities_1936.mjs';
 import { unpack } from './preview-map.mjs';
 import { around, components, stretch } from './util.mjs';
 
-const MIN_CELLS = 40; // обычная провинция не меньше этого, если она не остров и не единственная в области
-const MAX_CELLS = 900;
+const MIN_CELLS = 160; // обычная провинция не меньше этого, если она не остров и не единственная в области
+const MAX_CELLS = 3600;
 const PROVINCES = [1000, 1500];
 
 /** Проверяет карту. rivers: клетки рек (2 главная река), если генератор их знает. */
@@ -64,7 +64,7 @@ export function checkMap(map, rivers = null) {
     for (const part of parts.slice(1)) {
       if (part.some((i) => around(i).some((j) => cells[j] >= 0 && cells[j] !== p.id))) errors.push(`${title(p)}: карман из ${part.length} кл. оторван от неё на суше`);
     }
-    if (p.city) { if (list.length < 5) warnings.push(`${title(p)}: город тесный`); continue; }
+    if (p.city) { if (list.length < 20) warnings.push(`${title(p)}: город тесный`); continue; }
     // меньше порога можно острову (нет соседей по суше кроме городов) и единственной обычной провинции области
     const alone = A[p.area].provinces.filter((q) => !P[q].city).length === 1 || p.neighbors.every((q) => P[q].city);
     fail(list.length >= MIN_CELLS || alone, `${title(p)}: слишком мелкая`);
@@ -78,7 +78,7 @@ export function checkMap(map, rivers = null) {
   river.forEach((v, i) => {
     if (!v) return;
     total[v]++;
-    if (around(i).some((j) => cells[j] !== cells[i])) near[v]++;
+    if (around(i).some((j) => cells[j] !== cells[i] || around(j).some((k) => cells[k] !== cells[i]))) near[v]++; // граница не дальше двух клеток
   });
   const percent = (a, b) => (b ? Math.round((100 * a) / b) : 0);
   const share = percent(near[1] + near[2], total[1] + total[2]);
