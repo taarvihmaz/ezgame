@@ -1,88 +1,82 @@
 //! Выбор страны в начале игры.
 
 use bevy_egui::egui;
-use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, FontId, Pos2, Rect, Response, RichText, Sense, Ui, UiBuilder, Vec2};
 use sim::{CountryId, World};
 
-use crate::kit::{self, CIVILIAN, EDGE, GOLD, GREEN, MILITARY, RED, color32};
+use crate::icons::{self, Icon};
+use crate::kit::{
+    self, BIG, BORDER, CARD, EDGE, GOLD, GREEN, HOVER, INK, PADDING, RED, SMALL, TEXT, WEAK,
+};
 use crate::{Game, Screen};
 
-const WIDTH: f32 = 684.0;
-const ROW: f32 = 22.0;
-/// Сколько самых промышленных стран показываем первыми, отдельной группой.
-const MAJORS: usize = 5;
-
-/// Столбцы: название, правый край чисел, подсказка.
-const COLUMNS: [(&str, f32, &str); 5] = [
-    (
-        "Гражд. заводы",
-        350.0,
-        "Гражданские заводы: строят новые заводы, дороги и укрепления",
-    ),
-    ("Военные", 410.0, "Военные заводы: выпускают новые дивизии"),
-    ("Дивизии", 468.0, "Армия на начало игры"),
-    ("Области", 526.0, "Сколько областей у страны"),
-    (
-        "Сильнейший сосед",
-        WIDTH - 12.0,
-        "Сосед с самой большой армией и число его дивизий.\n\
-         Красный: у него армия больше вашей, зелёный: не больше.",
-    ),
-];
+/// Сколько карточек в ряду. Столько же крупных держав.
+const IN_ROW: usize = 5;
+const GAP: f32 = 8.0;
+const MAJOR: Vec2 = Vec2::new(164.0, 126.0);
+const MINOR: Vec2 = Vec2::new(164.0, 38.0);
+const WIDTH: f32 = MAJOR.x * IN_ROW as f32 + GAP * (IN_ROW as f32 - 1.0);
+/// Место под полосу прокрутки на низком экране.
+const SCROLL: f32 = 14.0;
 
 pub fn draw(ctx: &egui::Context, game: &mut Game) {
     let world = &game.world;
     let mut order: Vec<CountryId> = (0..world.countries.len()).collect();
     order.sort_by(|&a, &b| factories(world, b).total_cmp(&factories(world, a)));
+    let (majors, minors) = order.split_at(IN_ROW.min(order.len()));
     let neighbors = strongest_neighbors(world);
     let mut chosen = None;
-    kit::window("start")
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-        .default_height(f32::INFINITY) // сколько нужно, предел задаёт прокрутка ниже
-        .show(ctx, |ui| {
-            ui.set_width(WIDTH);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("За кого играть?")
-                        .size(18.0)
-                        .strong()
-                        .color(GOLD),
-                );
-                ui.label(RichText::new("1 января 1936 года").weak());
-            });
-            ui.label("Щёлкните страну, и игра начнётся на паузе. Остальными управляет компьютер.")
-                .on_hover_text("Победы нет: игра идёт, сколько захотите.");
-            ui.add_space(4.0);
-            table_header(ui);
-            let room = (ctx.content_rect().height() - 2.0 * EDGE - 110.0).clamp(150.0, 500.0);
-            egui::ScrollArea::vertical()
-                .max_height(room)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for (i, &c) in order.iter().enumerate() {
-                        if i == 0 {
-                            kit::section(ui, "Крупные державы");
-                        } else if i == MAJORS {
-                            kit::section(ui, "Остальные страны");
-                        }
-                        if country_row(ui, world, c, neighbors[c], i % 2 == 1) {
-                            chosen = Some(c);
-                        }
-                    }
-                });
+    kit::panel(ctx, "start", Align2::CENTER_CENTER, Vec2::ZERO, |ui| {
+        ui.set_width(WIDTH + 2.0 * SCROLL);
+        ui.vertical_centered(|ui| {
+            ui.label(
+                RichText::new("Пиксельная стратегия 1936")
+                    .size(BIG)
+                    .color(GOLD),
+            );
+            ui.label("Выберите страну").on_hover_text(
+                "Остальными управляет компьютер. Победы нет: играйте сколько хотите.",
+            );
         });
+        ui.add_space(4.0);
+        let room = ctx.content_rect().height() - 2.0 * (EDGE + PADDING) - 60.0;
+        egui::ScrollArea::vertical()
+            .max_height(room)
+            .min_scrolled_height(room)
+            .show(ui, |ui| {
+                ui.set_width(WIDTH + SCROLL);
+                ui.spacing_mut().item_spacing = Vec2::splat(GAP);
+                for (title, list, size) in [
+                    ("Крупные державы", majors, MAJOR),
+                    ("Другие страны", minors, MINOR),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.add_space(SCROLL);
+                        ui.label(RichText::new(title).size(TEXT).color(WEAK));
+                    });
+                    for row in list.chunks(IN_ROW) {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            ui.add_space(SCROLL);
+                            for &c in row {
+                                if card(ui, world, c, neighbors[c], size) {
+                                    chosen = Some(c);
+                                }
+                                ui.add_space(GAP);
+                            }
+                        });
+                    }
+                }
+            });
+    });
     if let Some(c) = chosen {
         game.world.player = Some(c);
         game.screen = Screen::Playing;
         game.paused = true;
         game.dock = None;
         game.dirty = true;
-        let name = &game.world.countries[c].name;
-        let text = format!(
-            "Вы играете за страну {name}. Щёлкните свою область, чтобы строить. Пробел запускает время."
-        );
-        game.toast = Some((text, 8.0));
+        let text = "Щёлкните свою область, чтобы строить. Пробел запускает время.";
+        game.toast = Some((text.to_string(), 8.0));
     }
 }
 
@@ -106,97 +100,129 @@ fn strongest_neighbors(world: &World) -> Vec<Option<CountryId>> {
     out
 }
 
-fn table_header(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(WIDTH, 16.0), Sense::hover());
-    let font = FontId::proportional(12.0);
-    let weak = ui.visuals().weak_text_color();
-    let y = rect.center().y;
-    let name = Pos2::new(rect.left() + 24.0, y);
+/// Карточка страны щёлкается целиком. Возвращает true, если её выбрали.
+fn card(ui: &mut Ui, world: &World, c: CountryId, neighbor: Option<CountryId>, size: Vec2) -> bool {
+    let country = &world.countries[c];
+    let (rect, whole) = ui.allocate_exact_size(size, Sense::click());
+    let hovered = whole.contains_pointer();
+    let fill = if hovered { HOVER } else { CARD };
+    ui.painter().add(kit::pixel_rect(rect, fill, BORDER));
+    let response = if size == MAJOR {
+        let place = Vec2::new((size.x - 72.0) / 2.0, 10.0);
+        let flag = flag(ui, world, c, rect.min + place, Vec2::new(72.0, 46.0));
+        let x = rect.center().x;
+        let at = Pos2::new(x, rect.top() + 71.0);
+        text(ui, at, Align2::CENTER_CENTER, &country.name, BIG);
+        numbers(ui, world, c, Pos2::new(x, rect.top() + 101.0));
+        whole | flag
+    } else {
+        let flag = flag(
+            ui,
+            world,
+            c,
+            rect.min + Vec2::new(7.0, 7.0),
+            Vec2::new(36.0, 24.0),
+        );
+        let at = Pos2::new(rect.left() + 51.0, rect.center().y);
+        text(ui, at, Align2::LEFT_CENTER, &country.name, TEXT);
+        whole | flag
+    };
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_ui(|ui| tip(ui, world, c, neighbor))
+        .clicked()
+}
+
+/// Флаг сам ловит щелчки, поэтому его ответ складываем с ответом карточки.
+fn flag(ui: &mut Ui, world: &World, c: CountryId, at: Pos2, size: Vec2) -> Response {
+    let place = UiBuilder::new().max_rect(Rect::from_min_size(at.round(), size));
+    ui.new_child(place)
+        .scope(|ui| icons::flag(ui, world, c, size))
+        .inner
+}
+
+fn text(ui: &Ui, at: Pos2, align: Align2, text: impl ToString, size: f32) -> Rect {
     ui.painter()
-        .text(name, Align2::LEFT_CENTER, "Страна", font.clone(), weak);
-    let leader = Pos2::new(rect.left() + 142.0, y);
-    ui.painter()
-        .text(leader, Align2::LEFT_CENTER, "Правитель", font.clone(), weak);
-    for (title, right, hint) in COLUMNS {
-        let pos = Pos2::new(rect.left() + right, y);
-        let place = ui
-            .painter()
-            .text(pos, Align2::RIGHT_CENTER, title, font.clone(), weak);
-        ui.interact(place, ui.id().with(title), Sense::hover())
-            .on_hover_text(hint);
+        .text(at, align, text, FontId::proportional(size), INK)
+}
+
+/// Гражданские заводы, военные заводы, дивизии: ряд по центру карточки.
+fn numbers(ui: &Ui, world: &World, c: CountryId, center: Pos2) {
+    const GAP: f32 = 4.0;
+    const BETWEEN: f32 = 10.0;
+    let parts = [
+        (Icon::Civilian, world.civilian_factories(c)),
+        (Icon::Military, world.military_factories(c)),
+        (Icon::Division, world.countries[c].army()),
+    ]
+    .map(|(icon, value)| {
+        let font = FontId::proportional(TEXT);
+        let value = format!("{value:.0}");
+        (icon, ui.painter().layout_no_wrap(value, font, INK))
+    });
+    let width: f32 = parts
+        .iter()
+        .map(|(_, value)| icons::ICON + GAP + value.size().x)
+        .sum::<f32>()
+        + 2.0 * BETWEEN;
+    let mut x = (center.x - width / 2.0).round();
+    for (icon, value) in parts {
+        let top = |h: f32| (center.y - h / 2.0).round();
+        icons::paint(ui.painter(), Pos2::new(x, top(icons::ICON)), icon, true);
+        x += icons::ICON + GAP;
+        let size = value.size();
+        ui.painter().galley(Pos2::new(x, top(size.y)), value, INK);
+        x += size.x.round() + BETWEEN;
     }
 }
 
-/// Строка страны щёлкается целиком. Возвращает true, если её выбрали.
-fn country_row(
-    ui: &mut Ui,
-    world: &World,
-    c: CountryId,
-    neighbor: Option<CountryId>,
-    striped: bool,
-) -> bool {
+fn tip(ui: &mut Ui, world: &World, c: CountryId, neighbor: Option<CountryId>) {
     let country = &world.countries[c];
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(WIDTH - 8.0, ROW), Sense::click());
-    let painter = ui.painter();
-    if response.hovered() {
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(92, 72, 38));
-    } else if striped {
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(32, 34, 43));
-    }
-    let y = rect.center().y;
-    let chip = Rect::from_center_size(Pos2::new(rect.left() + 11.0, y), Vec2::splat(12.0));
-    painter.rect_filled(chip, 0.0, color32(country.color));
-    painter.rect_stroke(
-        chip,
-        0.0,
-        Stroke::new(1.0, Color32::BLACK),
-        egui::StrokeKind::Inside,
-    );
-    let font = FontId::proportional(14.0);
-    let text = Color32::from_gray(225);
-    painter.text(
-        Pos2::new(rect.left() + 24.0, y),
-        Align2::LEFT_CENTER,
-        &country.name,
-        font.clone(),
-        text,
-    );
-    painter.text(
-        Pos2::new(rect.left() + 142.0, y),
-        Align2::LEFT_CENTER,
-        &country.leader,
-        FontId::proportional(12.0),
-        ui.visuals().weak_text_color(),
-    );
     let army = country.army();
-    let (neighbor_text, neighbor_color) = match neighbor {
+    ui.set_width(230.0);
+    ui.label(RichText::new(&country.name).color(GOLD));
+    let line = |ui: &mut Ui, name: &str, value: String, color: Color32| {
+        kit::row(ui, name, RichText::new(value).color(color));
+    };
+    let whole = |v: f32| format!("{v:.0}");
+    line(ui, "Правитель", country.leader.clone(), INK);
+    let population = format!("{:.1} млн", world.population(c)).replace('.', ",");
+    line(ui, "Население", population, INK);
+    line(ui, "Области", world.area_count(c).to_string(), INK);
+    line(
+        ui,
+        "Гражданские заводы",
+        whole(world.civilian_factories(c)),
+        INK,
+    );
+    line(
+        ui,
+        "Военные заводы",
+        whole(world.military_factories(c)),
+        INK,
+    );
+    line(ui, "Дивизии", whole(army), INK);
+    line(
+        ui,
+        "Живая сила",
+        format!("{:.0} тыс.", country.manpower),
+        INK,
+    );
+    let (name, color) = match neighbor {
         Some(n) => {
             let other = &world.countries[n];
             let color = if other.army() > army { RED } else { GREEN };
-            (format!("{} {:.0}", other.name, other.army()), color)
+            (format!("{}, {:.0} див.", other.name, other.army()), color)
         }
         None => ("нет".to_string(), GREEN),
     };
-    let values = [
-        (format!("{:.0}", world.civilian_factories(c)), CIVILIAN),
-        (format!("{:.0}", world.military_factories(c)), MILITARY),
-        (format!("{army:.0}"), text),
-        (world.area_count(c).to_string(), text),
-        (neighbor_text, neighbor_color),
-    ];
-    for ((value, color), (_, right, _)) in values.into_iter().zip(COLUMNS) {
-        let pos = Pos2::new(rect.left() + right, y);
-        painter.text(pos, Align2::RIGHT_CENTER, value, font.clone(), color);
+    ui.label(RichText::new("Сильнейший сосед").weak());
+    ui.label(RichText::new(name).color(color));
+    if color == RED {
+        ui.label(
+            RichText::new("Его армия больше вашей")
+                .size(SMALL)
+                .color(RED),
+        );
     }
-    // подсказка сбоку от таблицы, иначе она закрывает соседние строки
-    let mut tip = egui::Tooltip::for_enabled(&response);
-    tip.popup = tip.popup.align(egui::RectAlign::RIGHT_START).gap(16.0);
-    tip.show(|ui| {
-        ui.label(RichText::new(format!("Играть: {}", country.name)).color(GOLD));
-        ui.label(format!("Население: {:.1} млн", world.population(c)));
-        ui.label(format!("Запас живой силы: {:.0} тыс.", country.manpower));
-    });
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
 }
