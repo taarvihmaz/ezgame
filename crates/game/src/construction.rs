@@ -8,12 +8,16 @@ use sim::{
 };
 
 use crate::Game;
-use crate::kit::{self, CIVILIAN, FORT, GOLD, MILITARY, QUEUED, RED, SMALL, plural};
+use crate::icons::{self, Icon};
+use crate::kit::{
+    self, BIG, CARD, CIVILIAN, EMPTY, FORT, GOLD, LINE, MILITARY, PixelButton, QUEUED, RED, SMALL,
+    plural,
+};
 
 /// Дальше этого срока вперёд не считаем.
 const HORIZON: u32 = 3650;
 
-const HOW_TO_ADD: &str = "Щёлкните свою область на карте и выберите постройку в панели справа.";
+const HOW_TO_ADD: &str = "Щёлкните свою область на карте и выберите, что построить.";
 
 /// Прогноз для одной стройки, в днях от сегодня.
 #[derive(Clone, Default)]
@@ -115,12 +119,13 @@ fn build_place(world: &World, b: &Construction) -> String {
     }
 }
 
-fn color(kind: BuildKind) -> Color32 {
+/// Значок и цвет полосы для вида постройки.
+fn look(kind: BuildKind) -> (Icon, Color32) {
     match kind {
-        BuildKind::CivilianFactory => CIVILIAN,
-        BuildKind::MilitaryFactory => MILITARY,
-        BuildKind::Infrastructure => QUEUED,
-        BuildKind::Fort => FORT,
+        BuildKind::CivilianFactory => (Icon::Civilian, CIVILIAN),
+        BuildKind::MilitaryFactory => (Icon::Military, MILITARY),
+        BuildKind::Infrastructure => (Icon::Road, QUEUED),
+        BuildKind::Fort => (Icon::Fort, FORT),
     }
 }
 
@@ -131,21 +136,18 @@ pub fn content(ui: &mut Ui, game: &mut Game) {
     let plan = forecast(world, me);
     let busy: u32 = plan.iter().map(|f| f.workers).sum();
     summary(ui, world, me, busy);
-    let mut action = None;
+    ui.add_space(4.0);
     if queue.is_empty() {
-        ui.add_space(6.0);
-        ui.label(RichText::new("Ничего не строится").strong());
-        ui.label(HOW_TO_ADD);
+        ui.label(format!("Очередь пуста. {HOW_TO_ADD}"));
         ui.add_space(4.0);
         return;
     }
+    let mut action = None;
     for (i, (b, f)) in queue.iter().zip(&plan).enumerate() {
-        if i == 0 {
-            ui.separator();
-        } else {
-            ui.add_space(5.0); // строки уже разделены полосами прогресса
-        }
-        job(ui, world, me, i, b, f, &mut action);
+        kit::pixel_box(ui, CARD, LINE, 7, |ui| {
+            ui.set_width(ui.available_width());
+            job(ui, world, me, i, b, f, &mut action);
+        });
     }
     match action {
         Some(Action::Up(i)) => game.world.move_build_up(me, i),
@@ -165,32 +167,34 @@ fn summary(ui: &mut Ui, world: &World, me: CountryId, busy: u32) {
     let builders = world.construction_factories(me);
     let free = builders.saturating_sub(busy);
     let details = format!(
-        "Гражданских заводов {:.0}: {builders} могут строить, остальные делают товары для \
-         населения ({:.0}%, зависит от курса экономики).\nОдну стройку ведут не больше \
-         {MAX_FACTORIES_PER_PROJECT} заводов, верхние в очереди получают их первыми.",
+        "Строят {busy} из {builders} заводов.\nВсего гражданских заводов {:.0}, часть из них \
+         делает товары для населения ({:.0}%, зависит от курса экономики).\nОдну стройку ведут \
+         не больше {MAX_FACTORIES_PER_PROJECT} заводов, верхние в очереди получают их первыми.",
         world.civilian_factories(me),
         mode.consumer_share() * 100.0
     );
     ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("Строят {busy} из {builders} заводов")).strong())
+        icons::show(ui, Icon::Civilian).on_hover_text(&details);
+        ui.label(RichText::new(format!("{busy} / {builders}")).size(BIG))
             .on_hover_text(&details);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let (text, hover) = if builders == 0 {
-                (RichText::new("строить некому").color(RED), details)
+                (RichText::new("строить некому").color(RED), details.clone())
             } else if free > 0 {
                 let text = format!("свободно {free}");
-                let hover = format!("Эти заводы простаивают: добавьте стройку. {HOW_TO_ADD}");
-                (RichText::new(text).color(GOLD).strong(), hover)
+                let hover = format!("Эти заводы простаивают. {HOW_TO_ADD}");
+                (RichText::new(text).color(GOLD), hover)
             } else {
                 let hover = "Новые стройки подождут, пока закончатся верхние.";
-                (RichText::new("свободных нет").weak(), hover.into())
+                (RichText::new("все заняты").weak(), hover.into())
             };
             ui.label(text).on_hover_text(hover);
         });
     });
+    kit::factory_strip(ui, busy, free, CIVILIAN).on_hover_text(details);
 }
 
-/// Одна стройка: две строки и тонкая полоса.
+/// Одна стройка: что и когда, где и сколькими заводами, полоса.
 fn job(
     ui: &mut Ui,
     world: &World,
@@ -206,24 +210,30 @@ fn job(
     // длина очереди в номере: после готовой стройки строки сдвигаются, и вопрос сбрасывается
     let id = egui::Id::new(("cancel", i, len, b.kind.name(), b.province));
     let asking = kit::confirming(ui, id);
+    let (icon, color) = look(b.kind);
+    let about = format!(
+        "{}. Готово {:.0} из {cost:.0} заводо-дней ({:.0}%).\nВ горах и болотах строить \
+         дороже, с хорошими дорогами дешевле.",
+        b.kind.name(),
+        b.progress,
+        part * 100.0
+    );
     ui.horizontal(|ui| {
-        let name = RichText::new(format!("{}. {}", i + 1, b.kind.name())).strong();
-        ui.label(name).on_hover_text(format!(
-            "Готово {:.0} из {cost:.0} заводо-дней ({:.0}%).\nВ горах и болотах строить \
-             дороже, с хорошими дорогами дешевле.",
-            b.progress,
-            part * 100.0
-        ));
+        ui.spacing_mut().item_spacing.x = 4.0;
+        icons::show(ui, icon).on_hover_text(&about);
+        if !asking {
+            ui.label(b.kind.name()).on_hover_text(&about);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let hover = "Отменить стройку: сделанная работа пропадёт";
-            if kit::remove_button(ui, id, "Отменить?", hover) {
+            if kit::cross_button(ui, id, "Отменить?", hover) {
                 *action = Some(Action::Cancel(i));
             }
             if asking {
                 return;
             }
             let up = ui
-                .add_enabled(i > 0, kit::icon("⬆"))
+                .add_enabled(i > 0, PixelButton::new("").icon(Icon::Up))
                 .on_hover_text("Выше в очереди. С клавишей Shift сразу на первое место")
                 .on_disabled_hover_text("Уже первая в очереди");
             if up.clicked() {
@@ -234,11 +244,6 @@ fn job(
         });
     });
     ui.horizontal(|ui| {
-        let place = RichText::new(build_place(world, b)).size(SMALL);
-        let hover = format!("{}. Показать на карте", world.map.area_of(b.province).name);
-        if ui.link(place).on_hover_text(hover).clicked() {
-            *action = Some(Action::Select(b.province));
-        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let text = match (f.workers, f.start) {
                 (0, Some(day)) => format!("начнут через {} дн.", day - 1),
@@ -246,18 +251,34 @@ fn job(
                 (n, _) => format!("{n} {}", plural(n, "завод", "завода", "заводов")),
             };
             ui.label(RichText::new(text).weak().size(SMALL))
-                .on_hover_text(format!(
-                    "Сколько заводов работает на этой стройке (не больше {MAX_FACTORIES_PER_PROJECT})"
-                ));
+            .on_hover_text(format!(
+                "Сколько заводов работает на этой стройке (не больше {MAX_FACTORIES_PER_PROJECT})"
+            ));
+            // место занимает остаток строки, длинное название обрезается многоточием
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let place = RichText::new(build_place(world, b))
+                    .size(SMALL)
+                    .color(CIVILIAN);
+                let place = egui::Label::new(place)
+                    .truncate()
+                    .sense(egui::Sense::click());
+                let hover = format!("{}. Показать на карте", world.map.area_of(b.province).name);
+                let place = ui
+                    .add(place)
+                    .on_hover_text(hover)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if place.clicked() {
+                    *action = Some(Action::Select(b.province));
+                }
+            });
         });
     });
-    let color = color(b.kind);
     let color = if f.workers == 0 {
-        color.gamma_multiply(0.5)
+        color.lerp_to_gamma(EMPTY, 0.5)
     } else {
         color
     };
-    kit::thin_bar(ui, part, color).on_hover_text(format!("Готово {:.0}%", part * 100.0));
+    kit::thin_bar(ui, part, color).on_hover_text(about);
 }
 
 /// Срок стройки справа в первой строке.
@@ -271,10 +292,10 @@ fn time_left(ui: &mut Ui, date: Date, f: &Forecast) {
     let text = match f.finish {
         _ if f.workers == 0 => RichText::new("ждёт").weak(),
         Some(day) => RichText::new(format!("{day} дн.")),
-        None => RichText::new("больше 10 лет").weak(),
+        None => RichText::new("> 10 лет").weak(),
     };
     ui.label(text)
-        .on_hover_text(ready.unwrap_or_else(|| "Свободных заводов на неё пока не видно".into()));
+        .on_hover_text(ready.unwrap_or_else(|| "Готово будет больше чем через 10 лет".into()));
 }
 
 #[cfg(test)]

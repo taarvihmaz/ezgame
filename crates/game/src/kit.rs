@@ -457,3 +457,47 @@ pub fn remove_button(ui: &mut Ui, id: egui::Id, question: &str, hover: &str) -> 
     }
     yes
 }
+
+/// Кнопка-крестик с вопросом: удаляет только второе нажатие, и не на том же месте.
+/// Ставить в строку с раскладкой справа налево.
+pub fn cross_button(ui: &mut Ui, id: egui::Id, question: &str, hover: &str) -> bool {
+    if !confirming(ui, id) {
+        let cross = ui.add(PixelButton::new("").icon(Icon::Close));
+        if cross.on_hover_text(hover).clicked() {
+            let until = ui.input(|i| i.time) + CONFIRM_SECONDS;
+            ui.data_mut(|d| d.insert_temp(confirm_id(), (id, until)));
+        }
+        return false;
+    }
+    let no = ui.add(PixelButton::new("Нет")).clicked();
+    let yes = ui
+        .add(PixelButton::new("Да").danger())
+        .on_hover_text(hover)
+        .clicked();
+    ui.label(RichText::new(question).color(RED));
+    if yes || no {
+        ui.data_mut(|d| d.remove::<(egui::Id, f64)>(confirm_id()));
+    }
+    yes
+}
+
+/// Заводы квадратиками во всю ширину: занятые цветом, свободные жёлтые.
+/// Когда заводов много, квадратики мельче и идут в несколько рядов.
+pub fn factory_strip(ui: &mut Ui, busy: u32, free: u32, color: Color32) -> egui::Response {
+    let width = ui.available_width();
+    let total = busy + free;
+    let step = ((width + 2.0) / total.max(1) as f32)
+        .floor()
+        .clamp(6.0, 12.0);
+    let per_row = ((width + 2.0) / step).floor().max(1.0) as u32;
+    let rows = total.div_ceil(per_row).max(1);
+    let size = Vec2::new(width, rows as f32 * step - 2.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    for i in 0..total {
+        let cell = Vec2::new((i % per_row) as f32, (i / per_row) as f32) * step;
+        let pip = Rect::from_min_size(rect.min + cell, Vec2::splat(step - 2.0));
+        let fill = if i < busy { color } else { QUEUED };
+        ui.painter().rect_filled(pip, 0.0, fill);
+    }
+    response
+}
