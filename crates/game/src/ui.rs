@@ -34,6 +34,8 @@ pub fn draw(
         Screen::ChooseCountry => crate::start_screen::draw(ctx, game),
         Screen::Playing => {
             crate::top_bar::draw(ctx, game);
+            crate::alerts::draw(ctx, game);
+            crate::map_modes::draw(ctx, game);
             crate::region_panel::draw(ctx, game);
             crate::dock::draw(ctx, game);
             crate::war_panel::draw(ctx, game);
