@@ -5,6 +5,7 @@ mod alerts;
 mod construction;
 mod country;
 mod dock;
+mod flags;
 mod icons;
 mod kit;
 mod labels;
