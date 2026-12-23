@@ -1,11 +1,11 @@
 //! Подсказка о месте при наведении на карту.
 
 use bevy_egui::egui;
-use egui::{Align2, RichText, Ui, Vec2};
+use egui::{Align2, Margin, RichText, Ui, Vec2};
 use sim::{MAX_FORT, MAX_INFRASTRUCTURE, ProvinceId, Resource};
 
-use crate::kit::{GOLD, RED, country_chip, frame};
-use crate::region_panel::WIDTH;
+use crate::icons;
+use crate::kit::{BORDER, GOLD, PANEL, RED, WEAK, pixel_box};
 use crate::{Game, MapMode};
 
 pub fn draw(ctx: &egui::Context, game: &Game) {
@@ -16,16 +16,15 @@ pub fn draw(ctx: &egui::Context, game: &Game) {
     let (Some(p), Some(mouse)) = (game.hovered, ctx.pointer_hover_pos()) else {
         return;
     };
-    // у панели, у правого и нижнего края рамка открывается в другую сторону.
+    // у правого и нижнего края рамка открывается в другую сторону.
     // размер берём с прошлого кадра: текст под курсором почти не меняется
     let screen = ctx.content_rect();
     let id = egui::Id::new("map_tip");
     let size = ctx
         .memory(|m| m.area_rect(id))
         .map_or(Vec2::new(280.0, 70.0), |r| r.size());
-    let panel_width = if game.selected.is_some() { WIDTH } else { 0.0 };
-    let right_edge = screen.right() - panel_width - 10.0;
-    let flip_x = mouse.x + 16.0 + size.x > right_edge && mouse.x - 12.0 - size.x > screen.left();
+    let flip_x =
+        mouse.x + 16.0 + size.x > screen.right() - 4.0 && mouse.x - 12.0 - size.x > screen.left();
     let flip_y = mouse.y + 20.0 + size.y > screen.bottom() - 4.0;
     let pivot = match (flip_x, flip_y) {
         (false, false) => Align2::LEFT_TOP,
@@ -43,10 +42,9 @@ pub fn draw(ctx: &egui::Context, game: &Game) {
         .pivot(pivot)
         .fixed_pos(mouse + shift)
         .show(ctx, |ui| {
-            let margin = egui::Margin::symmetric(7, 4);
-            frame()
-                .inner_margin(margin)
-                .show(ui, |ui| tip_text(ui, game, p));
+            pixel_box(ui, PANEL, BORDER, Margin::symmetric(8, 5), |ui| {
+                tip_text(ui, game, p)
+            });
         });
 }
 
@@ -61,21 +59,21 @@ fn tip_text(ui: &mut Ui, game: &Game, p: ProvinceId) {
     let area = &world.areas[def.area];
     ui.horizontal(|ui| {
         let name = &world.map.areas[def.area].name;
-        ui.label(RichText::new(name).color(GOLD).strong());
+        ui.label(name);
         let place = match &def.city {
             Some(city) => format!("город {city}"),
             None => def.terrain.name().to_string(),
         };
-        ui.label(RichText::new(place).weak());
+        ui.label(RichText::new(place).color(WEAK));
     });
     ui.horizontal(|ui| {
-        country_chip(ui, world, prov.controller);
+        icons::flag(ui, world, prov.controller, Vec2::new(18.0, 12.0));
         ui.label(&world.countries[prov.controller].name);
         let mut army = format!("дивизий {:.1}", prov.garrison);
         if prov.fort > 0 {
             army += &format!(", укрепления {} из {MAX_FORT}", prov.fort);
         }
-        ui.label(RichText::new(army).weak());
+        ui.label(RichText::new(army).color(WEAK));
     });
     if world.is_occupied(p) {
         let owner = &world.countries[area.owner].name;

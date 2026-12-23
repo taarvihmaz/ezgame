@@ -1,11 +1,11 @@
-//! Панель «Область | Провинция» справа (задача 18 в Linear).
+//! Окно «Область | Провинция» в левом нижнем углу (задача 18 в Linear).
 //! Слева экономика области, справа всё, что нужно для войны за саму провинцию.
-//! На экране числа и короткие подписи, все пояснения в подсказках.
+//! На экране значки с числами, все пояснения в подсказках.
 
 use bevy_egui::egui;
 use egui::{
-    Align, Align2, Button, Color32, FontId, Label, Layout, Pos2, Rect, RichText, Sense, Stroke, Ui,
-    Vec2,
+    Align, Align2, Color32, FontId, Label, Layout, Pos2, Rect, Response, RichText, Sense, Stroke,
+    Ui, Vec2,
 };
 use sim::war::{RIVER_ATTACK, RIVER_DELAY, defense};
 use sim::{
@@ -15,21 +15,28 @@ use sim::{
 
 use crate::Game;
 use crate::dock::Dock;
+use crate::icons::{self, ICON, Icon};
 use crate::kit::*;
 
-/// Ширина одной колонки и промежуток между колонками.
-const COLUMN: f32 = 190.0;
-const GAP: f32 = 17.0;
-/// Место у правого края, чтобы полоса прокрутки не ложилась на числа.
-const SCROLL_BAR: f32 = 8.0;
+/// Ширина колонок и промежуток между ними.
+const AREA: f32 = 208.0;
+const PROVINCE: f32 = 224.0;
+const GAP: f32 = 18.0;
 /// Ширина содержимого.
-const INNER: f32 = COLUMN * 2.0 + GAP;
-/// Ширина всей панели вместе с рамкой.
-pub const WIDTH: f32 = INNER + SCROLL_BAR + 18.0;
-/// Сколько соседей показываем сразу кнопками, остальных прячем в список по щелчку.
-const FEW: usize = 2;
+const INNER: f32 = AREA + PROVINCE + GAP;
+/// Ширина всего окна вместе с рамкой.
+#[allow(dead_code)]
+pub const WIDTH: f32 = INNER + 2.0 * PADDING;
+/// Высота колонок: меньше не бывает, чтобы окно не прыгало, больше уходит в прокрутку.
+const MIN_COLUMNS: f32 = 146.0;
+const MAX_COLUMNS: f32 = 178.0;
+/// Два ряда плашек с провинциями.
+const CHIP: f32 = 20.0;
+const CHIP_ROWS: f32 = CHIP * 2.0 + 4.0;
+/// Флаги внутри строк.
+const SMALL_FLAG: Vec2 = Vec2::new(24.0, 16.0);
 
-/// Что игрок нажал в панели. Выполняем после отрисовки, когда мир снова можно менять.
+/// Что игрок нажал в окне. Выполняем после отрисовки, когда мир снова можно менять.
 enum Action {
     Select(ProvinceId),
     OpenCountry(CountryId),
@@ -38,18 +45,18 @@ enum Action {
     Attack,
 }
 
-/// Что панель хочет сообщить игре за этот кадр.
+/// Что окно хочет сообщить игре за этот кадр.
 #[derive(Default)]
 struct Output {
     action: Option<Action>,
-    /// Провинция, на которую навели мышь в панели.
+    /// Провинция, на которую навели мышь в окне.
     highlight: Option<ProvinceId>,
 }
 
 pub fn draw(ctx: &egui::Context, game: &mut Game) {
     let mut out = Output::default();
     if let Some(p) = game.selected {
-        panel(ctx, game, p, &mut out);
+        area_window(ctx, game, p, &mut out);
     }
     if game.highlighted != out.highlight {
         game.highlighted = out.highlight;
@@ -57,30 +64,30 @@ pub fn draw(ctx: &egui::Context, game: &mut Game) {
     }
 }
 
-fn panel(ctx: &egui::Context, game: &mut Game, p: ProvinceId, out: &mut Output) {
+fn area_window(ctx: &egui::Context, game: &mut Game, p: ProvinceId, out: &mut Output) {
     let world = &game.world;
     let area = world.map.provinces[p].area;
-    let bottom = bottom_limit(ctx, game);
+    // открытое меню слева отодвигает окно вправо
+    let left = if game.dock.is_some() {
+        EDGE + LEFT_TOTAL + EDGE
+    } else {
+        EDGE
+    };
     let mut closed = false;
-    window("province")
-        .anchor(Align2::RIGHT_TOP, [-EDGE, TOP])
-        .default_height(f32::INFINITY) // сколько нужно, предел задаёт прокрутка ниже
-        .show(ctx, |ui| {
-            ui.set_width(INNER + SCROLL_BAR);
-            // место под полосу прокрутки уже есть в ширине панели (SCROLL_BAR)
-            ui.spacing_mut().scroll.floating_allocated_width = 0.0;
-            closed = header(ui, |ui| area_name(ui, world, area));
-            place_line(ui, world, p, out);
-            occupation_line(ui, world, p, out);
-            let room = (bottom - ui.cursor().top() - 10.0).max(150.0);
-            egui::ScrollArea::vertical()
-                .max_height(room)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    two_columns(ui, game, area, p, out);
-                    province_list(ui, world, area, p, out);
-                });
-        });
+    let offset = Vec2::new(left, -EDGE);
+    panel(ctx, "province", Align2::LEFT_BOTTOM, offset, |ui| {
+        ui.set_width(INNER);
+        ui.spacing_mut().scroll.floating_allocated_width = 0.0;
+        closed = title(ui, world, p, out);
+        ui.add_space(2.0);
+        egui::ScrollArea::vertical()
+            .id_salt("columns")
+            .max_height(MAX_COLUMNS)
+            .min_scrolled_height(MAX_COLUMNS)
+            .show(ui, |ui| two_columns(ui, game, area, p, out));
+        ui.add_space(3.0);
+        province_list(ui, world, area, p, out);
+    });
     if closed {
         game.selected = None;
         game.dirty = true;
@@ -91,38 +98,24 @@ fn panel(ctx: &egui::Context, game: &mut Game, p: ProvinceId, out: &mut Output) 
     }
 }
 
-/// До какой высоты панель может расти: окно «Война» внизу справа остаётся открытым.
-fn bottom_limit(ctx: &egui::Context, game: &Game) -> f32 {
-    let bottom = ctx.content_rect().bottom() - 10.0;
-    let Some(me) = game.world.player else {
-        return bottom;
-    };
-    if game.world.enemies(me).is_empty() || !game.world.countries[me].alive {
-        return bottom;
-    }
-    let war_window = ctx.memory(|m| m.area_rect(egui::Id::new(crate::war_panel::WINDOW)));
-    match war_window {
-        Some(rect) if rect.height() > 20.0 => rect.top() - 8.0,
-        _ => bottom - 320.0,
-    }
-}
-
 fn two_columns(ui: &mut Ui, game: &Game, area: AreaId, p: ProvinceId, out: &mut Output) {
     let columns = ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
-        column(ui, |ui| area_column(ui, game, area, p, out));
-        column(ui, |ui| province_column(ui, game, p, out));
+        column(ui, AREA, |ui| area_column(ui, game, area, p, out));
+        column(ui, PROVINCE, |ui| province_column(ui, game, p, out));
     });
     let rect = columns.response.rect;
-    let x = rect.left() + COLUMN + GAP / 2.0;
+    let x = rect.left() + AREA + GAP / 2.0;
     ui.painter()
         .vline(x, rect.y_range(), Stroke::new(1.0, LINE));
 }
 
-fn column(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
-    ui.allocate_ui_with_layout(Vec2::new(COLUMN, 0.0), Layout::top_down(Align::Min), |ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(6.0, 3.0);
-        ui.set_width(COLUMN);
+fn column(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+    let size = Vec2::new(width, MIN_COLUMNS);
+    ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
+        ui.set_width(width);
+        ui.set_min_height(MIN_COLUMNS);
         content(ui);
     });
 }
@@ -136,10 +129,8 @@ fn apply(game: &mut Game, p: ProvinceId, action: Action) {
         }
         Action::OpenCountry(c) => game.dock = Some(Dock::Country(c)),
         Action::Build(kind) => match game.world.queue_build(me, kind, p) {
-            Ok(()) => {
-                game.toast(format!("{}: добавлено в очередь стройки", kind.name()));
-                game.dock.get_or_insert(Dock::Construction);
-            }
+            // окно «Стройка» не открываем: оно сдвинуло бы это окно из-под мыши
+            Ok(()) => game.toast(format!("{}: добавлено в очередь стройки", kind.name())),
             Err(e) => game.toast(e),
         },
         Action::Reinforce => {
@@ -159,44 +150,103 @@ fn apply(game: &mut Game, p: ProvinceId, action: Action) {
 
 // ---------- шапка ----------
 
-/// Название области. Длинное обрезается, целиком оно в подсказке.
-fn area_name(ui: &mut Ui, world: &World, a: AreaId) {
-    let area = &world.map.areas[a];
-    country_chip(ui, world, world.areas[a].owner);
-    ui.scope(|ui| {
-        ui.set_max_width(INNER - 40.0); // справа крестик
-        let name = RichText::new(&area.name).color(GOLD).strong().size(15.0);
-        ui.add(Label::new(name).truncate()).on_hover_text(format!(
-            "{}\n{} (административная единица 1936 года)",
-            area.name, area.unit
-        ));
-    });
+/// Флаг, имя области крупно, под ним провинция и её положение. True, если окно закрыли.
+fn title(ui: &mut Ui, world: &World, p: ProvinceId, out: &mut Output) -> bool {
+    let a = world.map.provinces[p].area;
+    let area = &world.areas[a];
+    header(ui, |ui| {
+        let owner = &world.countries[area.owner].name;
+        let flag = icons::flag(ui, world, area.owner, Vec2::new(60.0, 40.0));
+        if flag
+            .on_hover_text(format!("{owner}. Открыть страну"))
+            .clicked()
+        {
+            out.action = Some(Action::OpenCountry(area.owner));
+        }
+        ui.add_space(4.0);
+        let width = ui.available_width() - 44.0; // справа крестик
+        ui.allocate_ui_with_layout(Vec2::new(width, 40.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.spacing_mut().interact_size.y = 16.0;
+            name_line(ui, world, a);
+            place_line(ui, world, p, out);
+        });
+    })
 }
 
-/// Вторая строка: чья земля, какая провинция и что с ней происходит.
-fn place_line(ui: &mut Ui, world: &World, p: ProvinceId, out: &mut Output) {
-    let owner = world.owner_of(p);
-    ui.horizontal(|ui| {
-        let name = &world.countries[owner].name;
-        if ui.link(name).on_hover_text("Открыть страну").clicked() {
-            out.action = Some(Action::OpenCountry(owner));
-        }
-        let capital = world.countries.iter().find(|c| c.alive && c.capital == p);
-        if let (Some(country), Some(city)) = (capital, &world.map.provinces[p].city) {
-            ui.label(RichText::new(format!("столица {city}")).color(GOLD))
-                .on_hover_text(format!(
-                    "Если враг возьмёт столицу, {} капитулирует.",
-                    country.name
+/// Имя области, справа сколько её провинций в чужих руках.
+fn name_line(ui: &mut Ui, world: &World, a: AreaId) {
+    let def = &world.map.areas[a];
+    let area = &world.areas[a];
+    let total = def.provinces.len();
+    let lost = total - world.held_in_area(a, area.owner);
+    ends(
+        ui,
+        |ui| {
+            if lost > 0 || area.occupied() {
+                let text = RichText::new(format!("занято {lost} из {total}"));
+                ui.label(text.color(RED)).on_hover_text(format!(
+                    "Провинций области в чужих руках: {lost} из {total}. Заводами области \
+                     управляет {}.",
+                    world.countries[area.controller].name
                 ));
-        } else {
-            ui.label(world.map.province_title(p));
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add_space(SCROLL_BAR);
+            }
+        },
+        |ui| {
+            let name = RichText::new(&def.name).size(BIG);
+            ui.add(Label::new(name).truncate()).on_hover_text(format!(
+                "{}\n{} (административная единица 1936 года)",
+                def.name, def.unit
+            ));
+        },
+    );
+}
+
+/// Кто держит, какая это провинция и что с ней происходит.
+fn place_line(ui: &mut Ui, world: &World, p: ProvinceId, out: &mut Output) {
+    let holder = world.provinces[p].controller;
+    ends(
+        ui,
+        |ui| {
             for (text, color, tip) in status(world, p).into_iter().rev() {
-                ui.label(RichText::new(text).color(color).strong())
+                ui.label(RichText::new(text).color(color))
                     .on_hover_text(tip);
             }
+        },
+        |ui| {
+            let mut name = RichText::new(&world.countries[holder].name);
+            if holder != world.owner_of(p) {
+                ui.label(RichText::new("держит").color(RED))
+                    .on_hover_text("Провинция занята чужими войсками.");
+                icons::flag(ui, world, holder, SMALL_FLAG);
+                name = name.color(RED);
+            }
+            if ui.link(name).on_hover_text("Открыть страну").clicked() {
+                out.action = Some(Action::OpenCountry(holder));
+            }
+            let capital = world.countries.iter().find(|c| c.alive && c.capital == p);
+            if let (Some(country), Some(city)) = (capital, &world.map.provinces[p].city) {
+                let tip = format!(
+                    "Столица. Если враг возьмёт её, {} капитулирует.",
+                    country.name
+                );
+                icons::show(ui, Icon::Capital).on_hover_text(&tip);
+                ui.add(Label::new(city).truncate()).on_hover_text(tip);
+            } else {
+                let place = world.map.province_title(p);
+                ui.add(Label::new(RichText::new(place).color(WEAK)).truncate());
+            }
+        },
+    );
+}
+
+/// Строка с двумя краями: правый занимает сколько нужно, левый получает остальное.
+fn ends(ui: &mut Ui, right: impl FnOnce(&mut Ui), left: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            right(ui);
+            ui.with_layout(Layout::left_to_right(Align::Center), left);
         });
     });
 }
@@ -234,142 +284,122 @@ fn status(world: &World, p: ProvinceId) -> Vec<(&'static str, Color32, &'static 
     words
 }
 
-/// Кто держит занятую землю. Если всё у законного владельца, строки нет.
-fn occupation_line(ui: &mut Ui, world: &World, p: ProvinceId, out: &mut Output) {
-    let a = world.map.provinces[p].area;
-    let area = &world.areas[a];
-    let holder = world.provinces[p].controller;
-    let total = world.map.areas[a].provinces.len();
-    let lost = total - world.held_in_area(a, area.owner);
-    if lost == 0 && !area.occupied() {
-        return;
-    }
-    ui.horizontal(|ui| {
-        if holder != area.owner {
-            ui.label(RichText::new("Занята, держит").color(RED));
-            country_chip(ui, world, holder);
-            let name = RichText::new(&world.countries[holder].name).color(RED);
-            if ui.link(name).on_hover_text("Открыть страну").clicked() {
-                out.action = Some(Action::OpenCountry(holder));
-            }
-        }
-        let text = format!("в области занято {lost} из {total}");
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add_space(SCROLL_BAR);
-            ui.label(RichText::new(text).color(RED).size(SMALL))
-                .on_hover_text(format!(
-                    "Провинций в чужих руках: {lost} из {total}. Заводами области управляет {}.",
-                    world.countries[area.controller].name
-                ));
-        });
-    });
-}
-
 // ---------- колонка «Область» ----------
 
 fn area_column(ui: &mut Ui, game: &Game, a: AreaId, p: ProvinceId, out: &mut Output) {
     let world = &game.world;
     let area = &world.areas[a];
-    section(ui, "Область");
-    row(ui, "Население", format!("{:.2} млн", area.population));
-    if area.occupied() {
-        row(ui, "Живая сила", RichText::new("нет").color(RED))
-            .on_hover_text("Область занята и людей в армию не даёт.");
-    } else {
-        let men = world.area_manpower_per_year(a);
-        row(ui, "Живая сила", format!("+{men:.0} тыс. в год"))
-            .on_hover_text("Сколько людей область даёт армии при нынешнем курсе экономики страны.");
-    }
+    ui.horizontal(|ui| {
+        let people = format!("{:.2} млн", area.population);
+        icon_text(ui, Icon::Population, &people, INK).on_hover_text("Население области");
+        ui.add_space(4.0);
+        if area.occupied() {
+            icon_text(ui, Icon::Manpower, "нет", RED)
+                .on_hover_text("Живая сила: область занята и людей в армию не даёт.");
+        } else {
+            let men = world.area_manpower_per_year(a);
+            icon_text(ui, Icon::Manpower, &format!("+{men:.0} тыс."), INK).on_hover_text(
+                "Живая сила: сколько людей в год область даёт армии при нынешнем курсе \
+                 экономики страны.",
+            );
+        }
+        if world.map.area_coastal(a) {
+            ui.add_space(4.0);
+            icons::show(ui, Icon::Port).on_hover_text("Порт: область выходит к морю");
+        }
+    });
     factories(ui, world, a);
 
     let queued = queued_here(world, BuildKind::Infrastructure, p);
     let level = [(area.infrastructure, GOLD), (queued, QUEUED)];
-    level_line(ui, "Инфраструктура", &level, MAX_INFRASTRUCTURE)
-        .on_hover_ui(|ui| infrastructure_details(ui, world, a, queued));
+    ui.horizontal(|ui| {
+        icons::show(ui, Icon::Road)
+            .union(pips(ui, &level, MAX_INFRASTRUCTURE))
+            .on_hover_ui(|ui| infrastructure_details(ui, world, a, queued));
+    });
 
     resources(ui, &area.resources);
 
     if Some(area.controller) == world.player {
-        section(ui, "Построить");
-        for kind in [
-            BuildKind::CivilianFactory,
-            BuildKind::MilitaryFactory,
-            BuildKind::Infrastructure,
-        ] {
-            build_button(ui, world, kind, p, out);
-        }
+        ui.add_space(1.0);
+        ui.label(RichText::new("Построить, дней").color(WEAK).size(SMALL));
+        ui.add_space(-4.0);
+        ui.horizontal(|ui| {
+            for kind in [
+                BuildKind::CivilianFactory,
+                BuildKind::MilitaryFactory,
+                BuildKind::Infrastructure,
+            ] {
+                build_button(ui, world, kind, p, out);
+            }
+        });
     }
 }
 
-/// Заводы: числа, полоса квадратиков и свободные места.
+/// Значок и число за ним, одна подсказка на оба.
+fn icon_text(ui: &mut Ui, icon: Icon, text: &str, color: Color32) -> Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.horizontal(|ui| {
+            let mark = icons::show(ui, icon);
+            mark.union(ui.label(RichText::new(text).color(color)))
+        })
+        .inner
+    })
+    .inner
+}
+
+/// Места под заводы клетками: построенные, в стройке и свободные.
 fn factories(ui: &mut Ui, world: &World, a: AreaId) {
+    const STEP: f32 = 22.0;
     let area = &world.areas[a];
     let (slots, used) = (world.slots(a), world.used_slots(a));
     let building = used - area.factories();
-    let free = slots.saturating_sub(used);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Заводы").weak());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(format!("{} воен.", area.military)).color(MILITARY))
-                .on_hover_text("Военные заводы выпускают технику для новых дивизий.");
-            ui.label(RichText::new(format!("{} гражд.", area.civilian)).color(CIVILIAN))
-                .on_hover_text(
-                    "Гражданские заводы строят заводы, дороги и укрепления, делают товары для \
-                     населения.",
-                );
-        });
-    });
-    let mut tip = format!(
-        "Места под заводы: свободно {free} из {slots}. Мест больше там, где развиты \
-         промышленность и дороги.\nСиние: гражданские, красные: военные, жёлтые: в стройке, \
-         пустые: свободно."
+    let total = slots.max(used);
+    let in_row = ((AREA + 1.0) / STEP) as u32;
+    let size = Vec2::new(
+        total.min(in_row) as f32 * STEP - 1.0,
+        total.div_ceil(in_row) as f32 * STEP - 1.0,
     );
-    if building > 0 {
-        tip += &format!("\nСейчас в очереди стройки: {building}.");
-    }
-    let parts = [
-        (area.civilian, CIVILIAN),
-        (area.military, MILITARY),
-        (building, QUEUED),
-    ];
-    ui.horizontal(|ui| {
-        squares(ui, &parts, slots.max(used)).on_hover_text(&tip);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let text = RichText::new(format!("свободно {free}")).weak().size(SMALL);
-            ui.label(text).on_hover_text(&tip);
-        });
-    });
-}
-
-/// Квадратики заводов, лишние переходят на следующий ряд: справа ещё подпись.
-fn squares(ui: &mut Ui, parts: &[(u32, Color32)], total: u32) -> egui::Response {
-    let step = 11.0;
-    let in_row = 10;
-    let rows = total.div_ceil(in_row);
-    let size = Vec2::new(in_row as f32 * step, rows as f32 * step);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let colors = parts
+    let cells = [
+        (area.civilian, Some(Icon::Civilian), CARD),
+        (area.military, Some(Icon::Military), CARD),
+        (building, Some(Icon::Build), QUEUED),
+        (slots.saturating_sub(used), None, EMPTY),
+    ];
+    let cells = cells
         .iter()
-        .flat_map(|&(n, color)| std::iter::repeat_n(color, n as usize))
-        .chain(std::iter::repeat(EMPTY));
-    for (i, color) in (0..total).zip(colors) {
-        let at = Vec2::new((i % in_row) as f32, (i / in_row) as f32) * step;
-        let square = Rect::from_min_size(rect.min + at, Vec2::splat(step - 2.0));
-        ui.painter().rect_filled(square, 0.0, color);
+        .flat_map(|&(n, icon, fill)| std::iter::repeat_n((icon, fill), n as usize));
+    for (i, (icon, fill)) in (0u32..).zip(cells) {
+        let at = Vec2::new((i % in_row) as f32, (i / in_row) as f32) * STEP;
+        let cell = Rect::from_min_size(rect.min + at, Vec2::splat(STEP - 1.0));
+        let border = if icon.is_some() { INK } else { WEAK };
+        ui.painter().rect_filled(cell, 0.0, border);
+        ui.painter().rect_filled(cell.shrink(1.0), 0.0, fill);
+        if let Some(icon) = icon {
+            let at = (cell.center() - Vec2::splat(ICON / 2.0)).floor();
+            icons::paint(ui.painter(), at, icon, true);
+        }
     }
-    response
-}
-
-/// Уровень: подпись, квадратики и число. Короче, чем `level_row`, чтобы влезть в колонку.
-fn level_line(ui: &mut Ui, name: &str, parts: &[(u32, Color32)], max: u32) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(name).weak());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(parts[0].0.to_string());
-            pips(ui, parts, max);
-        });
-    })
-    .response
+    response.on_hover_ui(|ui| {
+        ui.label(format!(
+            "Гражданские заводы: {}. Строят заводы, дороги и укрепления, делают товары для \
+             населения.",
+            area.civilian
+        ));
+        ui.label(format!(
+            "Военные заводы: {}. Выпускают технику для новых дивизий.",
+            area.military
+        ));
+        if building > 0 {
+            ui.label(format!("В очереди стройки: {building}"));
+        }
+        ui.label(format!(
+            "Свободно мест: {} из {slots}. Инфраструктура добавляет места.",
+            slots.saturating_sub(used)
+        ));
+    });
 }
 
 /// На что влияет инфраструктура: те же числа, что в World::build_cost и в sim::war.
@@ -402,41 +432,28 @@ fn infrastructure_details(ui: &mut Ui, world: &World, a: AreaId, queued: u32) {
     ui.label(format!("Порт: {port}"));
 }
 
-/// Ненулевые ресурсы: цветной квадратик, название и число.
+/// Ненулевые ресурсы: значок и число.
 fn resources(ui: &mut Ui, amounts: &[u8; 5]) {
-    let tip = "Добыча по шкале от 0 до 10.";
     if amounts.iter().all(|&n| n == 0) {
-        row(ui, "Ресурсы", RichText::new("нет значимых").weak()).on_hover_text(tip);
+        ui.label(RichText::new("Ресурсов нет").color(WEAK))
+            .on_hover_text("Значимой добычи в области нет.");
         return;
     }
-    section(ui, "Ресурсы");
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(10.0, 1.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 7.0;
         for (r, &n) in Resource::ALL.iter().zip(amounts) {
             if n == 0 {
                 continue;
             }
-            let color = match r {
-                Resource::Coal => Color32::from_rgb(150, 150, 160),
-                Resource::Iron => Color32::from_rgb(190, 105, 75),
-                Resource::Oil => Color32::from_rgb(140, 115, 190),
-                Resource::Rare => Color32::from_rgb(90, 180, 170),
-                Resource::Grain => Color32::from_rgb(215, 185, 90),
+            let icon = match r {
+                Resource::Coal => Icon::Coal,
+                Resource::Iron => Icon::Iron,
+                Resource::Oil => Icon::Oil,
+                Resource::Rare => Icon::Rare,
+                Resource::Grain => Icon::Grain,
             };
-            let font = FontId::proportional(13.0);
-            let text = ui.painter().layout_no_wrap(
-                format!("{} {n}", r.name()),
-                font,
-                ui.visuals().text_color(),
-            );
-            let size = Vec2::new(text.size().x + 13.0, 17.0);
-            let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-            let y = rect.center().y;
-            let square = Rect::from_center_size(Pos2::new(rect.left() + 4.5, y), Vec2::splat(9.0));
-            ui.painter().rect_filled(square, 0.0, color);
-            let at = Pos2::new(rect.left() + 13.0, y - text.size().y / 2.0);
-            ui.painter().galley(at, text, Color32::WHITE);
-            response.on_hover_text(tip);
+            icon_text(ui, icon, &n.to_string(), INK)
+                .on_hover_text(format!("Добыча, {}: {n} из 10", r.name()));
         }
     });
 }
@@ -447,101 +464,79 @@ fn province_column(ui: &mut Ui, game: &Game, p: ProvinceId, out: &mut Output) {
     let world = &game.world;
     let prov = &world.provinces[p];
     let climate = Climate::at(&world.map, p, world.date);
-    section(ui, "Провинция");
     battles(ui, game, p);
     ui.horizontal(|ui| {
-        big_number(ui, prov.garrison, "дивизии").on_hover_text(format!(
+        big_number(ui, Icon::Division, prov.garrison).on_hover_text(format!(
             "Дивизии страны {}. Войска сами расходятся по границам и фронту.",
             world.countries[prov.controller].name
         ));
-        big_number(ui, defense(world, p), "сила обороны")
-            .on_hover_ui(|ui| defense_details(ui, world, p));
+        let sent = attacking_from(world, p);
+        if sent > 0.0 {
+            icon_text(ui, Icon::War, &format!("{sent:.1}"), RED)
+                .on_hover_ui(|ui| attack_details(ui, world, p, sent));
+        }
+        ui.add_space(8.0);
+        big_number(ui, Icon::Fort, defense(world, p)).on_hover_ui(|ui| {
+            ui.label("Сила обороны");
+            defense_details(ui, world, p);
+        });
     });
-    let sent = attacking_from(world, p);
-    if sent > 0.0 {
-        row(ui, "Наступают отсюда", format!("{sent:.1}"))
-            .on_hover_text("Столько дивизий ушло отсюда в наступление на соседей.");
-    }
+    province_buttons(ui, world, p, out);
     let queued = queued_here(world, BuildKind::Fort, p);
     let level = [(prov.fort, FORT), (queued, QUEUED)];
-    level_line(ui, "Укрепления", &level, MAX_FORT).on_hover_text(format!(
-        "Уровень {} из {MAX_FORT}. Каждый усиливает оборону на 25%. Захват разрушает один \
-         уровень.",
-        prov.fort
-    ));
-    if let Some(name) = &prov.fort_name {
-        ui.label(RichText::new(name).color(FORT).italics().size(SMALL));
-    }
-    province_buttons(ui, world, p, out);
-
-    section(ui, "Местность");
+    ui.horizontal(|ui| {
+        let name = match &prov.fort_name {
+            Some(name) => RichText::new(name).color(GOLD),
+            None => RichText::new("Укрепления").color(WEAK),
+        };
+        let width = PROVINCE - MAX_FORT as f32 * 13.0 - 8.0;
+        let label = ui
+            .scope(|ui| {
+                ui.set_max_width(width);
+                ui.add(Label::new(name).truncate())
+            })
+            .inner;
+        label
+            .union(pips(ui, &level, MAX_FORT))
+            .on_hover_text(format!(
+                "Укрепления: уровень {} из {MAX_FORT}. Каждый усиливает оборону на 25%. Захват \
+                 разрушает один уровень.",
+                prov.fort
+            ));
+    });
     terrain_line(ui, world.map.provinces[p].terrain, climate.frozen);
     weather_line(ui, world, &climate);
     water(ui, world, p, climate.frozen, out);
 }
 
-/// Крупное число с мелкой подписью под ним, на половину колонки.
-fn big_number(ui: &mut Ui, value: f32, name: &str) -> egui::Response {
-    let size = Vec2::new((COLUMN - 6.0) / 2.0, 34.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().text(
-        rect.left_top(),
-        Align2::LEFT_TOP,
-        format!("{value:.1}"),
-        FontId::proportional(18.0),
-        Color32::WHITE,
-    );
-    ui.painter().text(
-        rect.left_bottom(),
-        Align2::LEFT_BOTTOM,
-        name,
-        FontId::proportional(SMALL),
-        ui.visuals().weak_text_color(),
-    );
-    response
+/// Значок и крупное число.
+fn big_number(ui: &mut Ui, icon: Icon, value: f32) -> Response {
+    let mark = icons::show(ui, icon);
+    mark.union(ui.label(RichText::new(format!("{value:.1}")).size(BIG)))
 }
 
-/// Название и то, что отличается от обычного: «Горы: оборона +40%, движение −50%».
-fn effects(ui: &mut Ui, name: &str, list: &[(&str, f32)], nothing: &str) -> egui::Response {
-    let parts: Vec<String> = list
-        .iter()
-        .map(|&(what, factor)| (what, ((factor - 1.0) * 100.0).round()))
-        .filter(|&(_, percent)| percent != 0.0)
-        .map(|(what, percent)| {
-            let sign = if percent > 0.0 { "+" } else { "−" };
-            format!("{what}\u{a0}{sign}{:.0}%", percent.abs())
-        })
-        .collect();
-    let mut first = name.chars();
-    let name: String = first
-        .next()
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .chain(first)
-        .collect();
-    let details = if parts.is_empty() {
-        nothing.to_string()
-    } else {
-        parts.join(", ")
-    };
-    let mut text = egui::text::LayoutJob::default();
-    let format = |color| egui::TextFormat::simple(FontId::proportional(12.0), color);
-    text.append(&name, 0.0, format(Color32::from_gray(220)));
-    text.append(
-        &format!(": {details}"),
-        0.0,
-        format(Color32::from_gray(165)),
-    );
-    ui.add(Label::new(text).wrap())
+/// Отличие от обычного: значок и проценты. Зелёное помогает, красное мешает.
+fn effect(ui: &mut Ui, icon: Icon, factor: f32, more_is_good: bool) {
+    let percent = ((factor - 1.0) * 100.0).round();
+    if percent == 0.0 {
+        return;
+    }
+    let good = (percent > 0.0) == more_is_good;
+    let sign = if percent > 0.0 { "+" } else { "−" };
+    let text = format!("{sign}{:.0}%", percent.abs());
+    icon_text(ui, icon, &text, if good { GREEN } else { RED });
 }
 
 fn terrain_line(ui: &mut Ui, t: Terrain, frozen: bool) {
-    let list = [
-        ("оборона", t.defense()),
-        ("движение", t.speed()),
-        ("танки", t.tanks()),
-    ];
-    effects(ui, t.name(), &list, "без особенностей").on_hover_ui(|ui| {
+    ui.horizontal(|ui| {
+        icon_text(ui, Icon::Terrain, t.name(), INK);
+        effect(ui, Icon::Fort, t.defense(), true);
+        effect(ui, Icon::Play, t.speed(), true);
+        effect(ui, Icon::Tank, t.tanks(), true);
+    })
+    .response
+    .on_hover_ui(|ui| {
+        ui.label(format!("Местность: {}", t.name()));
         ui.label(format!(
             "Оборона: {}",
             change(t.defense(), "сильнее", "слабее")
@@ -565,10 +560,24 @@ fn terrain_line(ui: &mut Ui, t: Terrain, frozen: bool) {
 }
 
 fn weather_line(ui: &mut Ui, world: &World, climate: &Climate) {
-    let name = climate.name.unwrap_or(world.date.season().name());
-    let list = [("движение", climate.speed), ("потери", climate.losses)];
-    effects(ui, name, &list, "войскам не мешает").on_hover_ui(|ui| {
-        ui.label("Погода");
+    let full = climate.name.unwrap_or(world.date.season().name());
+    // длинное «суровая зима, реки замёрзли» целиком стоит в подсказке
+    let short = if climate.frozen { "мороз" } else { full };
+    ui.horizontal(|ui| {
+        match climate.name {
+            None => sun(ui),
+            Some(_) if climate.losses > 1.0 => icon_text(ui, Icon::Snow, short, INK),
+            Some(_) => icon_text(ui, Icon::River, short, INK),
+        };
+        if climate.name.is_none() {
+            ui.label(short);
+        }
+        effect(ui, Icon::Play, climate.speed, true);
+        effect(ui, Icon::Manpower, climate.losses, false);
+    })
+    .response
+    .on_hover_ui(|ui| {
+        ui.label(format!("Погода: {full}"));
         ui.label(format!(
             "Движение: {}",
             change(climate.speed, "быстрее", "медленнее")
@@ -580,51 +589,84 @@ fn weather_line(ui: &mut Ui, world: &World, climate: &Climate) {
     });
 }
 
-/// Бои за эту провинцию: кто наступает, насколько продвинулся и что ему мешает.
+/// Солнце: погода войскам не мешает.
+fn sun(ui: &mut Ui) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
+    let dot = |x: f32, y: f32, w: f32, h: f32| {
+        let at = rect.min + Vec2::new(x, y) * PIXEL;
+        let block = Rect::from_min_size(at, Vec2::new(w, h) * PIXEL);
+        ui.painter().rect_filled(block, 0.0, QUEUED);
+    };
+    dot(3.0, 2.0, 3.0, 5.0);
+    dot(2.0, 3.0, 5.0, 3.0);
+    for (x, y) in [(4.0, 0.0), (4.0, 8.0), (0.0, 4.0), (8.0, 4.0)] {
+        dot(x, y, 1.0, 1.0);
+    }
+    for (x, y) in [(1.0, 1.0), (7.0, 1.0), (1.0, 7.0), (7.0, 7.0)] {
+        dot(x, y, 1.0, 1.0);
+    }
+    response
+}
+
+/// Бои за эту провинцию: чей удар, насколько продвинулся и что ему мешает.
 fn battles(ui: &mut Ui, game: &Game, p: ProvinceId) {
     let world = &game.world;
     for b in world.battles.iter().filter(|b| b.target == p) {
         let attacker = &world.countries[b.attacker];
-        ui.horizontal(|ui| {
-            country_chip(ui, world, b.attacker);
-            let text = RichText::new(format!("Наступает {}", attacker.name)).color(RED);
-            ui.add(Label::new(text).truncate());
-        });
         let progress = (b.progress + b.rate * game.day_fraction()).clamp(0.0, 1.0);
         let text = if b.crossing > 0 {
             format!("переправа, ещё {} дн.", b.crossing)
         } else if b.rate > 0.0 {
             let days = ((1.0 - progress) / b.rate).ceil();
-            format!("{:.0}%, займёт через {days:.0} дн.", progress * 100.0)
+            format!("{:.0}%, ещё {days:.0} дн.", progress * 100.0)
         } else {
             format!("{:.0}%", progress * 100.0)
         };
-        ui.add(
-            egui::ProgressBar::new(progress)
-                .text(RichText::new(text).size(12.0))
-                .fill(Color32::from_rgb(150, 50, 36))
-                .desired_width(COLUMN)
-                .desired_height(15.0)
-                .corner_radius(0.0),
-        );
-        if b.by_river {
-            let weaker = (1.0 - RIVER_ATTACK) * 100.0;
-            note(ui, &format!("Через реку: удар слабее на {weaker:.0}%"));
-        }
-        if b.by_sea {
-            note(ui, "Десант с моря: вдвое медленнее");
-        }
-    }
-    for b in world.battles.iter().filter(|b| b.from == p) {
         ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(format!("{:.0}%", b.progress * 100.0));
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let target = format!("Удар на {}", short_name(world, b.target));
-                    ui.add(Label::new(RichText::new(target).weak()).truncate());
-                });
-            });
+            icons::flag(ui, world, b.attacker, SMALL_FLAG);
+            if b.by_river {
+                icons::show(ui, Icon::River);
+            }
+            if b.by_sea {
+                icons::show(ui, Icon::Port);
+            }
+            let size = Vec2::new(ui.available_width(), 18.0);
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            ui.painter().add(pixel_rect(rect, EMPTY, BORDER));
+            let mut done = rect.shrink(PIXEL);
+            done.set_width(done.width() * progress);
+            ui.painter().rect_filled(done, 0.0, QUEUED);
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                text,
+                FontId::proportional(SMALL),
+                INK,
+            );
+        })
+        .response
+        .on_hover_ui(|ui| {
+            ui.label(format!(
+                "Наступает {}. Полоса заполнится, и провинция будет взята.",
+                attacker.name
+            ));
+            if b.by_river {
+                let weaker = (1.0 - RIVER_ATTACK) * 100.0;
+                ui.label(format!("Через реку: удар слабее на {weaker:.0}%"));
+            }
+            if b.by_sea {
+                ui.label("Десант с моря: вдвое медленнее");
+            }
         });
+    }
+}
+
+/// Куда наступают отсюда и насколько продвинулись.
+fn attack_details(ui: &mut Ui, world: &World, p: ProvinceId, sent: f32) {
+    ui.label(format!("Наступают отсюда на соседей, дивизий: {sent:.1}"));
+    for b in world.battles.iter().filter(|b| b.from == p) {
+        let target = short_name(world, b.target);
+        ui.label(format!("{target}: {:.0}%", b.progress * 100.0));
     }
 }
 
@@ -670,26 +712,22 @@ fn province_buttons(ui: &mut Ui, world: &World, p: ProvinceId, out: &mut Output)
     let holder = world.provinces[p].controller;
     let country = &world.countries[me];
     if holder == me {
-        build_button(ui, world, BuildKind::Fort, p, out);
         let ordered = country.reinforce_orders.contains(&p);
-        let (text, tip) = if ordered {
-            (
-                "Войска стягиваются сюда",
-                "Нажмите ещё раз, чтобы отменить приказ.",
-            )
+        let tip = if ordered {
+            "Войска стягиваются сюда. Нажмите ещё раз, чтобы отменить приказ."
         } else {
-            (
-                "Стянуть войска",
-                "Сюда встанет втрое больше дивизий, их снимут с других участков.",
-            )
+            "Сюда встанет втрое больше дивизий, их снимут с других участков."
         };
-        if ui
-            .add(wide(text).selected(ordered))
-            .on_hover_text(tip)
-            .clicked()
-        {
-            out.action = Some(Action::Reinforce);
-        }
+        ui.horizontal(|ui| {
+            build_button(ui, world, BuildKind::Fort, p, out);
+            let width = ui.available_width();
+            let button = PixelButton::new("Стянуть войска")
+                .on(ordered)
+                .min_size([width, 24.0]);
+            if ui.add(button).on_hover_text(tip).clicked() {
+                out.action = Some(Action::Reinforce);
+            }
+        });
     } else if world.at_war(me, holder) {
         let ordered = country.attack_orders.contains(&p);
         let near = world
@@ -698,134 +736,129 @@ fn province_buttons(ui: &mut Ui, world: &World, p: ProvinceId, out: &mut Output)
             .any(|(n, _)| world.provinces[n].controller == me);
         let (text, tip) = if ordered {
             (
-                "Приказ: атаковать первой",
-                "Нажмите ещё раз, чтобы отменить приказ.",
+                "Атакуем первой",
+                "Приказ отдан. Нажмите ещё раз, чтобы отменить.",
             )
         } else {
             ("Атаковать", "Войска начнут наступление прежде всего сюда.")
         };
-        let response = ui
-            .add_enabled(near || ordered, wide(text).selected(ordered))
-            .on_hover_text(tip)
-            .on_disabled_hover_text("Рядом нет ваших войск.");
-        if response.clicked() {
-            out.action = Some(Action::Attack);
-        }
-        if country.offensive < 0.01 && (near || ordered) {
-            ui.label(RichText::new("В наступлении 0% сил").color(RED).size(SMALL))
-                .on_hover_text(NO_OFFENSIVE);
-        }
+        let idle = country.offensive < 0.01 && (near || ordered);
+        ui.horizontal(|ui| {
+            let width = if idle { 124.0 } else { PROVINCE };
+            let button = PixelButton::new(text)
+                .icon(Icon::War)
+                .danger()
+                .on(ordered)
+                .min_size([width, 24.0]);
+            let response = ui
+                .add_enabled(near || ordered, button)
+                .on_hover_text(tip)
+                .on_disabled_hover_text("Рядом нет ваших войск.");
+            if response.clicked() {
+                out.action = Some(Action::Attack);
+            }
+            if idle {
+                icon_text(ui, Icon::Alert, "сил 0%", RED).on_hover_text(NO_OFFENSIVE);
+            }
+        });
     }
 }
 
-/// Реки на границе, выход к морю и морские переходы.
+/// Соседи за рекой и за морем: кнопки со списками.
 fn water(ui: &mut Ui, world: &World, p: ProvinceId, frozen: bool, out: &mut Output) {
     let def = &world.map.provinces[p];
     if def.river_neighbors.is_empty() && !def.coastal && def.sea_neighbors.is_empty() {
-        ui.label(RichText::new("Рек и моря рядом нет").weak().size(12.0));
         return;
     }
-    if !def.river_neighbors.is_empty() {
-        let tip = if frozen {
-            "Река отделяет от этих провинций. Она замёрзла, её переходят без штрафа.".to_string()
-        } else {
-            let weaker = (1.0 - RIVER_ATTACK) * 100.0;
-            format!(
-                "Река отделяет от этих провинций. Удар через неё слабее на {weaker:.0}% и \
-                 {RIVER_DELAY} дня ждёт переправу."
-            )
-        };
-        neighbors(ui, world, "За рекой", &tip, &def.river_neighbors, out);
-    }
-    if !def.sea_neighbors.is_empty() {
-        let tip = "В эти провинции можно попасть морем. Десант идёт вдвое медленнее.";
-        neighbors(ui, world, "Морем", tip, &def.sea_neighbors, out);
-    } else if def.coastal {
-        ui.label(RichText::new("Есть выход к морю").weak().size(12.0));
-    }
+    ui.horizontal(|ui| {
+        if !def.river_neighbors.is_empty() {
+            let tip = if frozen {
+                "Река отделяет от этих провинций. Она замёрзла, её переходят без штрафа."
+                    .to_string()
+            } else {
+                let weaker = (1.0 - RIVER_ATTACK) * 100.0;
+                format!(
+                    "Река отделяет от этих провинций. Удар через неё слабее на {weaker:.0}% и \
+                     {RIVER_DELAY} дня ждёт переправу."
+                )
+            };
+            let list = &def.river_neighbors;
+            neighbors(ui, world, Icon::River, "За рекой", &tip, list, out);
+        }
+        if !def.sea_neighbors.is_empty() {
+            let tip = "В эти провинции можно попасть морем. Десант идёт вдвое медленнее.";
+            let list = &def.sea_neighbors;
+            neighbors(ui, world, Icon::Port, "Морем", tip, list, out);
+        } else if def.coastal {
+            icon_text(ui, Icon::Port, "берег", INK)
+                .on_hover_text("Есть выход к морю, но высадиться отсюда не на кого.");
+        }
+    });
 }
 
-/// Строка с соседями: одного или двух видно сразу, остальные открываются щелчком.
+/// Кнопка с числом соседей, по щелчку открывается их список.
 fn neighbors(
     ui: &mut Ui,
     world: &World,
+    icon: Icon,
     name: &str,
     tip: &str,
     list: &[ProvinceId],
     out: &mut Output,
 ) {
-    let label = RichText::new(format!("{name}:")).weak().size(12.0);
-    if list.len() <= FEW {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(4.0, 3.0);
-            ui.label(label).on_hover_text(tip);
-            for &q in list {
-                neighbor_chip(ui, world, q, out);
-            }
-        });
-        return;
-    }
-    let names: Vec<String> = list.iter().map(|&q| short_name(world, q)).collect();
-    ui.horizontal(|ui| {
-        ui.label(label).on_hover_text(tip);
-        let text = RichText::new(format!("провинций: {} ⏷", list.len())).size(12.0);
-        ui.menu_button(text, |ui| {
-            ui.set_max_width(240.0);
+    let button = PixelButton::new(format!("{name}: {}", list.len())).icon(icon);
+    let response = ui.add(button);
+    egui::Popup::menu(&response)
+        .align(egui::RectAlign::TOP_START)
+        .show(|ui| {
+            ui.set_max_width(260.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
                 for &q in list {
-                    neighbor_chip(ui, world, q, out);
+                    let name = short_name(world, q);
+                    province_chip(ui, world, name, q, false, out);
                 }
             });
-        })
-        .response
-        .on_hover_text(format!("{tip}\n{}", names.join(", ")));
-    });
-}
-
-/// Кнопка с соседом: наведение подсвечивает на карте, щелчок выбирает.
-fn neighbor_chip(ui: &mut Ui, world: &World, q: ProvinceId, out: &mut Output) {
-    let holder = &world.countries[world.provinces[q].controller];
-    let button = Button::new(RichText::new(short_name(world, q)).size(12.0))
-        .small()
-        .fill(EMPTY)
-        .stroke(Stroke::new(1.0, color32(holder.color)));
-    let response = ui.add(button).on_hover_text(format!(
-        "{}, {}. Держит: {}",
-        world.map.area_of(q).name,
-        world.map.province_title(q),
-        holder.name
-    ));
-    if response.hovered() {
-        out.highlight = Some(q);
-    }
-    if response.clicked() {
-        out.action = Some(Action::Select(q));
-    }
+        });
+    let names: Vec<String> = list.iter().map(|&q| short_name(world, q)).collect();
+    response.on_hover_text(format!("{tip}\n{}", names.join(", ")));
 }
 
 // ---------- провинции области ----------
 
-/// Все провинции области плашками на всю ширину: города по имени, остальные по номеру.
+/// Все провинции области плашками: города по имени, остальные по номеру.
+/// Видно два ряда, остальное прокручивается.
 fn province_list(ui: &mut Ui, world: &World, a: AreaId, p: ProvinceId, out: &mut Output) {
     let list = &world.map.areas[a].provinces;
-    ui.scope(|ui| {
-        ui.set_max_width(INNER);
-        section(ui, &format!("Провинции области: {}", list.len()));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-            for (i, &q) in list.iter().enumerate() {
-                province_chip(ui, world, i + 1, q, q == p, out);
-            }
+    let (line, _) = ui.allocate_exact_size(Vec2::new(INNER, 1.0), Sense::hover());
+    ui.painter().rect_filled(line, 0.0, LINE);
+    ui.add_space(2.0);
+    egui::ScrollArea::vertical()
+        .id_salt(("provinces", a))
+        .max_height(CHIP_ROWS)
+        .min_scrolled_height(CHIP_ROWS)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.set_max_width(INNER - 10.0); // справа полоса прокрутки
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+                ui.spacing_mut().interact_size.y = CHIP;
+                ui.label(RichText::new("Провинции").color(WEAK))
+                    .on_hover_text("Провинции этой области. Щелчок выбирает, наведение покажет.");
+                for (i, &q) in list.iter().enumerate() {
+                    let city = world.map.provinces[q].city.clone();
+                    let name = city.unwrap_or_else(|| (i + 1).to_string());
+                    province_chip(ui, world, name, q, q == p, out);
+                }
+            });
         });
-    });
 }
 
 /// Плашка: слева цвет того, кто держит, снизу укрепления, красный угол означает бой.
 fn province_chip(
     ui: &mut Ui,
     world: &World,
-    number: usize,
+    name: String,
     q: ProvinceId,
     selected: bool,
     out: &mut Output,
@@ -833,41 +866,38 @@ fn province_chip(
     let def = &world.map.provinces[q];
     let prov = &world.provinces[q];
     let holder = &world.countries[prov.controller];
-    let name = def.city.clone().unwrap_or_else(|| number.to_string());
-    let color = if selected {
-        Color32::WHITE
-    } else if world.is_occupied(q) {
-        RED
-    } else {
-        ui.visuals().text_color()
-    };
+    let font = FontId::proportional(SMALL);
     let text = ui
         .painter()
-        .layout_no_wrap(name, FontId::proportional(12.0), color);
-    let size = Vec2::new((text.size().x + 14.0).max(28.0), 19.0);
+        .layout_no_wrap(name, font, Color32::PLACEHOLDER);
+    let size = Vec2::new((text.size().x + 18.0).max(30.0), CHIP);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let painter = ui.painter();
-    let fill = if selected {
-        Color32::from_rgb(110, 84, 40)
+    let (fill, ink) = if selected {
+        (GOLD, CARD)
     } else if response.hovered() {
-        Color32::from_rgb(72, 74, 86)
+        (HOVER, INK)
+    } else if world.is_occupied(q) {
+        (CARD, RED)
     } else {
-        EMPTY
+        (CARD, INK)
     };
-    painter.rect_filled(rect, 0.0, fill);
-    let mut stripe = rect;
-    stripe.set_width(4.0);
+    painter.rect_filled(rect, 0.0, INK);
+    painter.rect_filled(rect.shrink(1.0), 0.0, fill);
+    let mut stripe = rect.shrink(1.0);
+    stripe.set_width(5.0);
     painter.rect_filled(stripe, 0.0, color32(holder.color));
-    let middle = rect.center() + Vec2::new(2.0, -1.0);
-    painter.galley(middle - text.size() / 2.0, text, color);
+    let middle = rect.center() + Vec2::new(3.0, 0.0) - text.size() / 2.0;
+    painter.galley(middle.round(), text, ink);
     for i in 0..prov.fort {
-        let at = Pos2::new(rect.left() + 6.0 + i as f32 * 4.0, rect.bottom() - 3.0);
-        painter.rect_filled(Rect::from_min_size(at, Vec2::new(3.0, 2.0)), 0.0, FORT);
+        let at = Pos2::new(rect.left() + 8.0 + i as f32 * 4.0, rect.bottom() - 3.0);
+        let mark = Rect::from_min_size(at, Vec2::new(3.0, 2.0));
+        painter.rect_filled(mark, 0.0, if selected { CARD } else { FORT });
     }
     let fighting = world.battles.iter().any(|b| b.target == q);
     if fighting {
-        let corner = Rect::from_min_size(rect.right_top() - Vec2::new(5.0, 0.0), Vec2::splat(5.0));
-        painter.rect_filled(corner, 0.0, Color32::from_rgb(235, 50, 35));
+        let corner = Rect::from_min_size(rect.right_top() - Vec2::new(6.0, 0.0), Vec2::splat(6.0));
+        painter.rect_filled(corner, 0.0, RED);
     }
     if response.hovered() {
         out.highlight = Some(q);
@@ -877,7 +907,8 @@ fn province_chip(
     }
     response.on_hover_ui(|ui| {
         ui.label(format!(
-            "{}, {}",
+            "{}, {}, {}",
+            world.map.area_of(q).name,
             world.map.province_title(q),
             def.terrain.name()
         ));
@@ -936,33 +967,34 @@ fn build_problem(world: &World, me: CountryId, kind: BuildKind, p: ProvinceId) -
     }
 }
 
-/// Кнопка стройки: справа срок, в подсказке цена или причина, почему нельзя.
+/// Кнопка стройки: значок и срок, в подсказке название, цена или причина, почему нельзя.
 fn build_button(ui: &mut Ui, world: &World, kind: BuildKind, p: ProvinceId, out: &mut Output) {
     let Some(me) = world.player else { return };
     let cost = world.build_cost(kind, p);
     let speed = world.countries[me].mode.construction_speed();
     let days = (cost / (MAX_FACTORIES_PER_PROJECT as f32 * speed)).ceil();
     let problem = build_problem(world, me, kind, p);
-    let name = match kind {
-        BuildKind::Fort => "Укрепить",
-        _ => kind.name(),
+    let (icon, what) = match kind {
+        BuildKind::CivilianFactory => (Icon::Civilian, "Построить гражданский завод"),
+        BuildKind::MilitaryFactory => (Icon::Military, "Построить военный завод"),
+        BuildKind::Infrastructure => (Icon::Road, "Улучшить дороги и порты области"),
+        BuildKind::Fort => (Icon::Fort, "Построить укрепления в провинции"),
     };
-    let button = wide(name).right_text(RichText::new(format!("{days:.0} дн.")).weak());
+    let button = match kind {
+        BuildKind::Fort => PixelButton::new("Укрепить"),
+        _ => PixelButton::new(format!("{days:.0}"))
+            .icon(icon)
+            .min_size([(AREA - 10.0) / 3.0, 24.0]),
+    };
     let response = ui
         .add_enabled(problem.is_none(), button)
         .on_hover_text(format!(
-            "Цена: {cost:.0} заводо-дней. {MAX_FACTORIES_PER_PROJECT} заводов построят за \
-             {days:.0} дн. Сейчас у вас строят {} гражд. заводов.",
+            "{what}\nСрок: {days:.0} дн., если строят {MAX_FACTORIES_PER_PROJECT} заводов. Цена: \
+             {cost:.0} заводо-дней.\nСейчас у вас строят {} гражд. заводов.",
             world.construction_factories(me)
         ))
-        .on_disabled_hover_text(problem.unwrap_or_default());
+        .on_disabled_hover_text(format!("{what}\n{}", problem.unwrap_or_default()));
     if response.clicked() {
         out.action = Some(Action::Build(kind));
     }
-}
-
-// ---------- мелкие детали ----------
-
-fn wide(text: &str) -> Button<'_> {
-    Button::new(text).min_size(Vec2::new(COLUMN, 20.0))
 }
